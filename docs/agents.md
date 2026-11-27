@@ -1,0 +1,50 @@
+# Agents
+
+The Agents tab shows chats with external agents next to your tasks, calendar and inbox. You can read and answer them, send files, approve their decisions on [cards](cards.md), and see their open work in **In flight**.
+
+## What you can connect
+
+Capy is the one agent you can connect. Connect it in Settings → Agents, or in the Agents step of first run. yoji stores its key encrypted in the deployment, so connecting needs no redeploy.
+
+### Capy Captains
+
+yoji lists your [Capy](https://capy.ai) Captains, their crews and their chats. It shows when a Captain needs you, draws Capy's question forms and yoji's ship and decision cards, and lists the issues the Captains track under In flight.
+
+To connect Capy:
+
+1. In Capy, open Settings → API and create an API key for yourself. Captains are per person, so the key must act as you, not as a service user.
+2. In yoji, open Settings → Agents, paste the key under Capy and press Connect. yoji checks it with Capy and stores it encrypted.
+3. Open the Agents tab. Your Captains appear within a few minutes.
+
+`CAPY_API_URL` points yoji at a Capy API other than `https://api.capy.ai/api/v1`. Most people never set it.
+
+Capy has no push, so yoji polls it. The poll runs only while a yoji app is open, and stops while nothing is listening. A message you send from yoji is a normal message in the Captain's Capy thread.
+
+### Model providers
+
+Settings → Models connects a plain model API that runs yoji's own features: yoji Agent (⌘J) and AI task drafts. Add an Anthropic or OpenAI key, or any OpenAI-compatible server with its base URL (and a key if it needs one). A base URL must be public and `https://`. A server on a private network, or on the backend's own machine such as Ollama at `http://localhost:11434/v1`, works with `YOJI_ALLOW_PRIVATE_URLS=1`, which `pnpm run setup` sets on a local deployment ([self-hosting.md](self-hosting.md#mcp-servers-for-yoji-agent)). yoji checks the key by listing the provider's models, then stores it encrypted in the deployment, and you pick which model to use.
+
+### Voice input
+
+The mic in every composer records a clip and the deployment transcribes it. yoji keeps no audio. It uses, in order:
+
+1. **ElevenLabs Scribe**, on your own API key. Add it in Settings → Integrations → ElevenLabs. yoji checks it with ElevenLabs, then stores it encrypted in the deployment. A key limited to speech to text works.
+2. **Gemini Flash**, on the deployment's `GEMINI_API_KEY` ([self-hosting.md](self-hosting.md#deployment-environment)), a key from Google AI Studio.
+
+With neither, the mic says voice input needs a speech key and links to Settings → Integrations.
+
+### A custom MCP agent
+
+The code also has a connection to a custom agent that speaks MCP over HTTP with OAuth. Firecrawl uses it with an internal agent whose server isn't public, so an open-source deployment leaves it off and its variables unset ([self-hosting.md](self-hosting.md#deployment-environment)).
+
+### MCP servers
+
+MCP servers give yoji Agent tools; they aren't agents with chats of their own. Add one in Settings → MCP servers ([self-hosting.md](self-hosting.md#mcp-servers-for-yoji-agent)).
+
+## Agent adapters
+
+Agents connect through one adapter interface, `src/shared/agentAdapter.ts`, so every agent shares one chat list and one set of features. Capy is the one built-in adapter (`convex/adapters/capy.ts`).
+
+Each adapter declares what its agent can do: start a thread, send files, return media, ask structured questions, say it needs you, run a crew, track work items, and cancel a run. yoji shows only what the agent supports. In flight, for example, appears only when an agent tracks work items.
+
+[CONTRIBUTING.md](../CONTRIBUTING.md#agent-adapters) says how to propose an adapter.

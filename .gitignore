@@ -1,0 +1,10 @@
+node_modules/
+out/
+dist/
+.convex/
+.env.local
+*.log
+*.tsbuildinfo
+
+# Local Vite render harnesses
+.*-harness/

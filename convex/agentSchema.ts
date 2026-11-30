@@ -104,6 +104,10 @@ export const agentTables = {
     plain: v.optional(v.boolean()),
     /** A plain chat's reasoning effort, from its composer or Settings › Chats' default; none runs at the provider's own. */
     reasoning: v.optional(reasoningMode),
+    /** A plain chat: when you last opened it or sent in it, so a reply that ends after it shows as unread (or failed) in the Agents lists. */
+    readAt: v.optional(v.number()),
+    /** A plain chat: the doneAt of the newest reply a notification went out for (push.ts, src/main/notify.ts), so each reply notifies once. */
+    notifiedAt: v.optional(v.number()),
   }).index('by_updated', ['updatedAt']),
   agentMessages: defineTable({
     chatId: v.id('agentChats'),
@@ -124,6 +128,10 @@ export const agentTables = {
     doneAt: v.optional(v.number()),
     /** The user stopped it before it answered. */
     stopped: v.optional(v.boolean()),
+    /** On a reply: its scheduled run (plainChats.run or agent.run), so a reply whose run ended without finishing it counts as stalled (convex/turns.ts). */
+    runId: v.optional(v.id('_scheduled_functions')),
+    /** On a reply: it stalled (its run ended without finishing it, or it outlived TURN_LEASE_MS), so it was ended as an error. */
+    stalled: v.optional(v.boolean()),
     /** On a reply: it read text from outside yoji (Inbox, docs, a tool's answer), so later turns ask before outbound tools too. */
     untrusted: v.optional(v.boolean()),
     /** On a reply: the standing instructions and skills it ran with, for its Applied note. */

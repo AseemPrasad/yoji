@@ -2,6 +2,7 @@
 // backend's phone pushes: who and where on top, what they said below, like Slack's own. Pushes are written in each
 // phone's language, so every function here takes the translator to write with.
 import { chatKey } from './agents';
+import { plainKey } from './agentsPanel';
 import { t, type Translate } from './i18n';
 import { plainText, slackLinkLabels } from './markdown';
 import { reactionText } from './inboxReactions';
@@ -38,6 +39,17 @@ function notice(i: NoticeItem, tr: Translate): { title: string; body: string } {
   if (i.kind === 'dm') return { title: i.context === 'Group message' ? tr('notice.groupMessage', { author: i.author }) : i.author, body: i.body || i.title };
   return { title: tr(inThread(i) ? 'notice.thread' : 'notice.where', { author: i.author, where: whereOf(i.context) }), body: i.body || i.title };
 }
+
+/** A plain chat whose reply just finished or failed, as plainChats:list gives it. */
+export type PlainNoticeChat = { _id: string; title: string; failed?: boolean; line?: string };
+
+/**
+ * A notification for each plain chat whose reply finished or failed while you were away, like an agent chat's: the
+ * chat's title on top, the reply's first line below. Its id is the chat's, which a click or tap opens in Agents and
+ * which comes down once you open the chat (attention.ts handledIds).
+ */
+export const plainNotices = (chats: readonly PlainNoticeChat[], tr: Translate = t): { id: string; ids?: string[]; title: string; body: string; chat: string }[] =>
+  chats.map((c) => ({ id: c._id, title: tr(c.failed ? 'notice.chat.failed' : 'notice.chat.finished', { where: c.title }), body: plainText(c.line ?? '') || c.title, chat: plainKey(c._id) }));
 
 /**
  * More than three arrivals at once become one summary, which names every item it covers (`ids`) so it comes down once

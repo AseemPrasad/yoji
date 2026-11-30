@@ -2,6 +2,7 @@
 // backed by Firecrawl (convex/webSearch.ts), the prompt that tells a model to look things up instead of refusing a
 // question newer than its training, how each call reads as a step in the chat, and which pages the answer cites.
 // Shared so the apps word the steps the way the server writes them.
+import { withoutToolCalls } from './toolCallText';
 
 /** A function the model can call, in the JSON Schema shape every provider's tool calling takes. */
 export interface FunctionSpec { name: string; description: string; parameters: { type: 'object'; properties: Record<string, { type: 'string'; description: string }>; required: string[] } }
@@ -27,6 +28,9 @@ export const WEB_TOOLS: FunctionSpec[] = [
  * most of one result's snippet and of one page the model reads. A reply costs at most WEB_LIMITS.calls Firecrawl requests.
  */
 export const WEB_LIMITS = { rounds: 5, calls: 10, results: 8, snippetChars: 400, pageChars: 12_000 };
+
+/** A plain chat's reply as it's saved and drawn: no tool-call markup and no web tool tags, whole or cut off partway. */
+export const chatReply = (text: string): string => withoutToolCalls(text, [WEB_SEARCH, WEB_FETCH]);
 
 /** What the system prompt adds for a chat that can search the web. */
 export const webOnPrompt = (today: string): string =>

@@ -257,6 +257,7 @@ export default {
   'settings.notif.slack': 'Erwähnungen, Direktnachrichten und Antworten in Threads, denen du folgst.',
   'settings.notif.asana': 'Dir zugewiesene Aufgaben und Kommentare zu deinen Aufgaben.',
   'settings.notif.canvas': 'Chats, die fertig werden, fehlschlagen oder dir eine Frage stellen.',
+  'settings.notif.chats': 'Antworten eines Modells, die fertig werden oder fehlschlagen, während du weg bist.',
   'settings.notif.sessions': 'Aufgaben-Sessions',
   'settings.notif.sessions.desc': 'Wenn eine geplante Session beginnt. Nur die Desktop-App zeigt diese an.',
   'settings.notif.signIns': 'Neue Anmeldungen bei deinem Konto melden sich immer, auf jedem Gerät.',

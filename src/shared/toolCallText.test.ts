@@ -25,6 +25,12 @@ describe('toolCallsInText', () => {
     expect(toolCallsInText(text)).toEqual([{ name: 'web_search', args: { query: 'pdf parsing' } }, { name: 'findTasks', args: { text: 'launch' } }]);
   });
 
+  it('keeps the bare text of an invoke with no parameter tags as its body, and reads a JSON object there as the arguments', () => {
+    expect(toolCallsInText('<invoke name="web_search">query>rogue honor costs</invoke>')).toEqual([{ name: 'web_search', args: {}, body: 'query>rogue honor costs' }]);
+    expect(toolCallsInText('<invoke name="getTask">{"task": "YJ-1"}</invoke>')).toEqual([{ name: 'getTask', args: { task: 'YJ-1' } }]);
+    expect(toolCallsInText('<invoke name="listLabels"></invoke>')).toEqual([{ name: 'listLabels', args: {} }]);
+  });
+
   it('ignores markup inside code and text with no markup', () => {
     expect(toolCallsInText(FENCE + 'xml\n<invoke name="getTask"><parameter name="task">YJ-1</parameter></invoke>\n' + FENCE)).toEqual([]);
     expect(toolCallsInText('Use \x60<invoke name="x">\x60 tags.')).toEqual([]);
@@ -57,6 +63,32 @@ describe('withoutToolCalls', () => {
     expect(withoutToolCalls('Checking. <tool_call>{"name": "a", "arguments": {}}</tool_call> Done.')).toBe('Checking.  Done.');
     expect(withoutToolCalls('Reading it now.\n<invoke name="getTask">\n<parameter name="task">YJ-1')).toBe('Reading it now.');
     expect(withoutToolCalls('Odd </invoke> tag and <parameter name="x">1</parameter> left.')).toBe('Odd  tag and  left.');
+  });
+
+  it('drops a tag the reply stopped partway through, at its very end (a chat once saved "</" as its reply)', () => {
+    expect(withoutToolCalls('<invoke name="web_search">query>rogue honor costs</invoke>\n</')).toBe('');
+    expect(withoutToolCalls('Here it is.\n\n</')).toBe('Here it is.');
+    expect(withoutToolCalls('Here it is.\n</inv')).toBe('Here it is.');
+    expect(withoutToolCalls('Here it is.\n<')).toBe('Here it is.');
+    expect(withoutToolCalls('Here it is.\n<parameter name="q')).toBe('Here it is.');
+    expect(withoutToolCalls('Here it is.\n<parameter name="query">rank 14')).toBe('Here it is.');
+  });
+
+  it('takes out the extra tags it is given, whole or cut off, and leaves other tags', () => {
+    const tags = ['web_search', 'web_fetch'];
+    expect(withoutToolCalls('<web_search>rogue honor</web_search>\nAnswer.', tags)).toBe('Answer.');
+    expect(withoutToolCalls('Answer.\n<web_fetch>https://example.com', tags)).toBe('Answer.');
+    expect(withoutToolCalls('Answer.\n</web_search>', tags)).toBe('Answer.');
+    expect(withoutToolCalls('Moved to <b>Friday</b>.', tags)).toBe('Moved to <b>Friday</b>.');
+    expect(withoutToolCalls('<web_search>x</web_search> stays without the names.')).toBe('<web_search>x</web_search> stays without the names.');
+  });
+
+  it('keeps a cut-off tag inside code, and text that only looks like one', () => {
+    const open = 'Close it like this:\n\n' + FENCE + 'html\n</';
+    expect(withoutToolCalls(open)).toBe(open);
+    expect(withoutToolCalls('Use \x60</\x60')).toBe('Use \x60</\x60');
+    expect(withoutToolCalls('I <3 it, and 2 < 3')).toBe('I <3 it, and 2 < 3');
+    expect(withoutToolCalls('Wrap it in <b>bold</b>')).toBe('Wrap it in <b>bold</b>');
   });
 
   it('leaves code and ordinary text exactly as they were', () => {

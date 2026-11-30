@@ -148,6 +148,8 @@ export const plainSend = (c: AgentConn, text: string, chatId: string | null, req
   c.client.mutation(api.plainChats.send, { text, today: todayKey(), timezone: timezone(), requestId, ...(chatId ? { chatId } : {}), ...(model && !chatId ? { model: { provider: model.provider, model: model.model } } : {}), ...(reasoning ? { reasoning } : {}), ...(files?.length ? { files: files.map((f) => ({ storageId: f.storageId as Id<'_storage'>, name: f.name })) } : {}) });
 /** Sets a started plain chat's effort from its composer. */
 export const plainReasoning = (c: AgentConn, chatId: string, reasoning: ReasoningMode) => c.client.mutation(api.plainChats.setReasoning, { chatId, reasoning });
+/** Marks a plain chat read on every device: its unread dot or failed badge clears and its notification comes down. */
+export const plainRead = (c: AgentConn, chatId: string) => c.client.mutation(api.plainChats.read, { chatId });
 
 /** A model a picker chose, as the backend stores it: a connected provider's id, or the house model's, and the model on it. */
 export interface ChatPick { provider: string; model: string }

@@ -232,20 +232,33 @@ export async function generate(e: ModelEndpoint, messages: ChatTurn[], o: Genera
 /** The text protocol's call for a function: its one argument between tags named for it, <web_search>query</web_search>. */
 const callTag = (t: FunctionSpec) => `<${t.name}>${t.parameters.required[0] ?? 'input'}</${t.name}>`;
 
+/** A body a model wrote where the argument goes when it had nothing to put there. */
+const PLACEHOLDER = /^(?:undefined|null|value|query|url|input|\.\.\.)$/i;
+
 /**
  * The calls in a reply on the text protocol, each function's one argument by name, at most 3. A model that calls them in
- * its own tool-call markup instead (shared/toolCallText.ts) gets those calls run too.
+ * its own tool-call markup instead (shared/toolCallText.ts) gets those calls run too. An invoke that holds its argument
+ * as bare text, <invoke name="web_search">query>rogue gear cost</invoke>, runs only when the reply has no better call:
+ * Claude writes that form first and then the call properly about a third of the time on the house route.
  */
 export function textCalls(text: string, specs: FunctionSpec[]): { name: string; args: Record<string, unknown> }[] {
   const out: { name: string; args: Record<string, unknown> }[] = [];
+  const keyOf = (name: string) => specs.find((s) => s.name === name)?.parameters.required[0] ?? 'input';
   const add = (name: string, arg: unknown) => {
-    const spec = specs.find((s) => s.name === name), key = spec?.parameters.required[0] ?? 'input';
-    if (spec && typeof arg === 'string' && arg.trim() && out.length < 3) out.push({ name: spec.name, args: { [key]: arg.trim() } });
+    const spec = specs.find((s) => s.name === name);
+    if (spec && typeof arg === 'string' && arg.trim() && out.length < 3) out.push({ name: spec.name, args: { [keyOf(name)]: arg.trim() } });
   };
   for (const m of text.matchAll(/<([a-z_]+)>([\s\S]*?)<\/\1>/g)) add(m[1]!, m[2]);
+  const bare: { name: string; body: string }[] = [];
   for (const c of toolCallsInText(text)) {
-    const key = specs.find((s) => s.name === c.name)?.parameters.required[0] ?? 'input';
-    add(c.name, c.args[key] ?? Object.values(c.args)[0]);
+    if (c.body !== undefined) bare.push({ name: c.name, body: c.body });
+    else add(c.name, c.args[keyOf(c.name)] ?? Object.values(c.args)[0]);
+  }
+  if (!out.length) {
+    for (const b of bare) {
+      const arg = b.body.replace(new RegExp('^' + keyOf(b.name) + '["\']?\\s*>\\s*'), '').trim();
+      if (!PLACEHOLDER.test(arg)) add(b.name, arg);
+    }
   }
   return out;
 }
@@ -253,7 +266,8 @@ export function textCalls(text: string, specs: FunctionSpec[]): { name: string; 
 /**
  * Tools for a model that has no tool calling (the house model, a server that refused them): the system prompt says
  * how to call each one as a tag, a reply that holds calls gets their results back as the next user turn, and the turn
- * after `tools.rounds` such replies is told to answer. Works on any model that follows instructions.
+ * after `tools.rounds` such replies is told to answer. Works on any model that follows instructions. A reply that only
+ * tried to call one, in a form that can't run, is told the form once and goes again, instead of becoming the answer.
  */
 export async function textTools(ask: (messages: ChatTurn[]) => Promise<Generated | null>, messages: ChatTurn[], tools: ToolKit): Promise<Generated | null> {
   const how = [
@@ -262,11 +276,20 @@ export async function textTools(ask: (messages: ChatTurn[]) => Promise<Generated
     'You may put up to 3 calls in one reply, each on its own line. Their results come back in the next message. Once you have what you need, reply with your answer and no calls.',
   ].join('\n');
   const convo: ChatTurn[] = [{ role: 'system', content: [messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n'), how].filter(Boolean).join('\n\n') }, ...messages.filter((m) => m.role !== 'system')];
+  const names = tools.specs.map((t) => t.name);
+  const retry = `That call wasn’t in the form asked for, so it didn’t run. Call a tool exactly as ${tools.specs.map(callTag).join(' or ')}, or answer.`;
+  let retried = false;
   for (let round = 0; ; round++) {
     const last = round >= tools.rounds;
     const r = await ask(last ? [...convo.slice(0, -1), { ...convo[convo.length - 1]!, content: `${convo[convo.length - 1]!.content}\n\nAnswer now from what you have. Don't call any more tools.` }] : convo);
     const calls = r?.text ? textCalls(r.text, tools.specs) : [];
-    if (!r || last || !calls.length) return r && r.text ? { ...r, text: withoutToolCalls(r.text).replace(/<([a-z_]+)>[\s\S]*?<\/\1>/g, (all, name: string) => (tools.specs.some((s) => s.name === name) ? '' : all)).trim() || null } : r;
+    const shown = r?.text ? withoutToolCalls(r.text, names) : '';
+    if (r?.text && !last && !calls.length && !shown && !retried) {
+      retried = true;
+      convo.push({ role: 'assistant', content: r.text }, { role: 'user', content: retry });
+      continue;
+    }
+    if (!r || last || !calls.length) return r && r.text ? { ...r, text: shown || null } : r;
     convo.push({ role: 'assistant', content: r.text! });
     const results = await Promise.all(calls.map(async (c) => `${c.name}(${JSON.stringify(Object.values(c.args)[0])}):\n${await tools.run(c.name, c.args)}`));
     convo.push({ role: 'user', content: `Tool results:\n\n${results.join('\n\n')}` });

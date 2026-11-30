@@ -9,11 +9,13 @@
 // first, and each reply sends the chat's newest ones again within CHAT_FILES_MAX.
 import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
-import { internalAction, internalQuery } from './_generated/server';
+import { internalAction, internalQuery, type QueryCtx } from './_generated/server';
+import { nudgePush } from './push';
 import type { Doc } from './_generated/dataModel';
 import { generate, type ChatTurn } from './ai';
 import { webTools } from './webSearch';
-import { webOffPrompt, webOnPrompt } from '../src/shared/webSearch';
+import { chatReply, webOffPrompt, webOnPrompt } from '../src/shared/webSearch';
+import { endStalled, stalled, startTurn } from './turns';
 import { reasoningMode } from './integrationsSchema';
 import { userMutation, userQuery } from './lib';
 import { chatRuns, defaultReasoning, makePick, type AgentPick } from './models';
@@ -28,16 +30,41 @@ const HISTORY = 40;
 export const system = (today: string, timezone: string, web: string) =>
   `You are a helpful assistant. Today is ${today} (${timezone}). Answer in clear, short Markdown. This is a plain chat: you can't see or change anything in the person's apps, so if they ask about their own tasks, calendar or inbox, say that yoji Agent (⌘J) can help with those. ${web}`;
 
-/** The 60 newest plain chats, each with `working` while its last reply is going, `repliedAt` once it finished, its model and its effort. */
+/** The newest reply's first line, as the Agents rows and a notification show it. */
+const firstLine = (text: string) => (text.split('\n').find((l) => l.trim()) ?? '').trim().slice(0, 160);
+
+/**
+ * The 60 newest plain chats, each with `working` while its last reply is going, `stalled` when that reply's run ended
+ * without finishing it and the server hasn't ended it yet (convex/turns.ts; `working` is false then), `repliedAt` once it
+ * finished and `failed` when that was an error, `readAt` (src/shared/agentsPanel.ts plainChatState), its newest reply's first line,
+ * its model and its effort. The list, the counters (attention.ts) and the pushes (push.ts) all read it.
+ */
+export async function plainRows(ctx: QueryCtx) {
+  return Promise.all((await ctx.db.query('agentChats').withIndex('by_updated').order('desc').filter((q) => q.eq(q.field('plain'), true)).take(60)).map(async (c) => {
+    const last = await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', c._id)).order('desc').first();
+    const dead = !!last && (await stalled(ctx, last)), working = last?.status === 'working' && !dead;
+    const replied = last?.role === 'assistant' && !working && !dead ? last : undefined;
+    const repliedAt = replied ? replied.doneAt ?? replied.createdAt : undefined;
+    const line = replied ? firstLine(replied.text) : '';
+    return { _id: c._id, title: c.title, updatedAt: c.updatedAt, working, ...(dead ? { stalled: true } : {}), ...(repliedAt ? { repliedAt } : {}), ...(replied?.status === 'error' ? { failed: true } : {}), ...(c.readAt ? { readAt: c.readAt } : {}), ...(line ? { line } : {}), ...(c.model ? { model: { provider: c.model.provider, model: c.model.model } } : {}), ...(c.reasoning ? { reasoning: c.reasoning } : {}) };
+  }));
+}
+
 export const list = userQuery({
   args: {},
-  handler: async (ctx) =>
-    Promise.all((await ctx.db.query('agentChats').withIndex('by_updated').order('desc').filter((q) => q.eq(q.field('plain'), true)).take(60)).map(async (c) => {
-      const last = await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', c._id)).order('desc').first();
-      const working = last?.status === 'working';
-      const repliedAt = last?.role === 'assistant' && !working ? last.doneAt ?? last.createdAt : undefined;
-      return { _id: c._id, title: c.title, updatedAt: c.updatedAt, working, ...(repliedAt ? { repliedAt } : {}), ...(c.model ? { model: { provider: c.model.provider, model: c.model.model } } : {}), ...(c.reasoning ? { reasoning: c.reasoning } : {}) };
-    })),
+  handler: async (ctx) => plainRows(ctx),
+});
+
+/** Marks a plain chat read: opening it clears its unread dot or failed badge on every device, and takes its notification down. */
+export const read = userMutation({
+  args: { chatId: v.string() },
+  handler: async (ctx, { chatId }) => {
+    const id = ctx.db.normalizeId('agentChats', chatId), row = id && (await ctx.db.get(id));
+    if (!id || !row?.plain) return null;
+    await ctx.db.patch(id, { readAt: Date.now() });
+    await nudgePush(ctx);
+    return null;
+  },
 });
 
 /** A one-time URL the app POSTs an attachment to; its answer's storageId goes with send. */
@@ -85,15 +112,18 @@ export const send = userMutation({
     }
     if (chat) {
       const last = await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', chat!)).order('desc').first();
-      if (last?.status === 'working') throw new ConvexError('Still answering');
-      await ctx.db.patch(chat, { updatedAt: now, ...(reasoning ? { reasoning } : {}) });
+      if (last?.status === 'working') {
+        if (!(await stalled(ctx, last))) throw new ConvexError('Still answering');
+        await endStalled(ctx, last);
+      }
+      await ctx.db.patch(chat, { updatedAt: now, readAt: now, ...(reasoning ? { reasoning } : {}) });
     } else {
       const effort = reasoning ?? (await defaultReasoning(ctx));
-      chat = await ctx.db.insert('agentChats', { title: (body || files[0]!.name).replace(/\s+/g, ' ').slice(0, 60), createdAt: now, updatedAt: now, plain: true, ...(pick ? { model: pick } : {}), ...(effort ? { reasoning: effort } : {}) });
+      chat = await ctx.db.insert('agentChats', { title: (body || files[0]!.name).replace(/\s+/g, ' ').slice(0, 60), createdAt: now, updatedAt: now, readAt: now, plain: true, ...(pick ? { model: pick } : {}), ...(effort ? { reasoning: effort } : {}) });
     }
     await ctx.db.insert('agentMessages', { chatId: chat, role: 'user', text: body, status: 'done', steps: [], cards: [], ...(attached.length ? { files: attached } : {}), ...(requestId ? { requestId } : {}), createdAt: now });
     const reply = await ctx.db.insert('agentMessages', { chatId: chat, role: 'assistant', text: '', status: 'working', steps: [], cards: [], today, timezone, createdAt: now + 1 });
-    await ctx.scheduler.runAfter(0, internal.plainChats.run, { messageId: reply });
+    await startTurn(ctx, reply, internal.plainChats.run);
     return { chatId: chat as string, messageId: reply as string };
   },
 });
@@ -132,27 +162,27 @@ export const run = internalAction({
   handler: async (ctx, { messageId }) => {
     const t = await ctx.runQuery(internal.plainChats.turn, { messageId });
     if (!t) return;
-    let room = CHAT_FILES_MAX;
-    const sent = new Set<string>();
-    for (const m of [...t.before].reverse()) for (const f of m.files) if (f.bytes <= room) (room -= f.bytes), sent.add(f.storageId);
-    const turns = await Promise.all(t.before.map(async (m): Promise<ChatTurn> => {
-      const files: TurnFile[] = [], left: string[] = [];
-      for (const f of m.files) {
-        const blob = sent.has(f.storageId) ? await ctx.storage.get(f.storageId) : null;
-        if (blob) files.push({ type: f.type, name: f.name, data: base64(await blob.arrayBuffer()) });
-        else left.push(f.name);
-      }
-      const content = [m.text, left.length ? `(Attached ${left.join(', ')} earlier, not sent again with this message.)` : ''].filter(Boolean).join('\n\n');
-      return { role: m.role, content, ...(files.length ? { files } : {}) };
-    }));
     const end = (text: string, status: 'done' | 'error', sources: { kind: 'url'; id: string; label: string }[] = []) => ctx.runMutation(internal.agent.finish, { messageId, text, status, ...(sources.length ? { sources } : {}) });
     try {
+      let room = CHAT_FILES_MAX;
+      const sent = new Set<string>();
+      for (const m of [...t.before].reverse()) for (const f of m.files) if (f.bytes <= room) (room -= f.bytes), sent.add(f.storageId);
+      const turns = await Promise.all(t.before.map(async (m): Promise<ChatTurn> => {
+        const files: TurnFile[] = [], left: string[] = [];
+        for (const f of m.files) {
+          const blob = sent.has(f.storageId) ? await ctx.storage.get(f.storageId) : null;
+          if (blob) files.push({ type: f.type, name: f.name, data: base64(await blob.arrayBuffer()) });
+          else left.push(f.name);
+        }
+        const content = [m.text, left.length ? `(Attached ${left.join(', ')} earlier, not sent again with this message.)` : ''].filter(Boolean).join('\n\n');
+        return { role: m.role, content, ...(files.length ? { files } : {}) };
+      }));
       const web = await webTools(ctx, messageId);
       const messages: ChatTurn[] = [{ role: 'system', content: system(t.today, t.timezone, 'kit' in web ? webOnPrompt(t.today) : webOffPrompt(web.off)) }, ...turns];
       const r = await generate(ctx, messages, t.reasoning ? { effort: t.reasoning } : {}, { chat: t.chatId }, 'kit' in web ? web.kit : undefined);
       if (!r) return void (await end('This chat needs a model. Connect one in Settings › Chats, then ask again.', 'error'));
-      const text = r.text?.trim();
-      await end(text || 'The model sent back an empty answer.', text ? 'done' : 'error', text && 'kit' in web ? web.sources(text) : []);
+      const raw = r.text?.trim() ?? '', text = chatReply(raw);
+      await end(text || (raw ? 'I didn’t get an answer back. Try again?' : 'The model sent back an empty answer.'), text ? 'done' : 'error', text && 'kit' in web ? web.sources(text) : []);
     } catch (e) {
       await end(e instanceof Error ? e.message : String(e), 'error');
     }

@@ -6,6 +6,7 @@ import { api } from '../../convex/_generated/api';
 import { linkHour, refusesWindow } from '../shared/fileLinks';
 import { Model } from '../shared/model';
 import type { Counts, InboxItem } from '../shared/integrations';
+import type { PlainPanelChat } from '../shared/agentsPanel';
 import { watchSnapshot } from '../shared/sync';
 import type { Snapshot } from '../shared/types';
 
@@ -13,6 +14,7 @@ let client: ConvexClient | null = null;
 let unsubscribe: (() => void) | null = null;
 let unsubscribeInbox: (() => void) | null = null;
 let unsubscribeCounts: (() => void) | null = null;
+let unsubscribePlain: (() => void) | null = null;
 let windowCheck: ReturnType<typeof setInterval> | null = null;
 let model: Model | null = null;
 
@@ -22,10 +24,13 @@ export const currentModel = (): Model | null => model;
 export const dataClient = (): ConvexClient | null => client;
 
 /** `fetchToken` signs the connection in to this Mac's yoji account (session.ts). */
-export function connectData(url: string, fetchToken: AuthTokenFetcher | null, onChange: (m: Model | null) => void, onInbox: (items: InboxItem[] | null) => void, onCounts: (counts: Counts | null) => void): void {
+export function connectData(url: string, fetchToken: AuthTokenFetcher | null, onChange: (m: Model | null) => void, onInbox: (items: InboxItem[] | null) => void, onCounts: (counts: Counts | null) => void, onPlain: (chats: PlainPanelChat[] | null) => void): void {
   unsubscribe?.();
   unsubscribeInbox?.();
   unsubscribeCounts?.();
+  unsubscribePlain?.();
+  unsubscribePlain = null;
+  onPlain(null);
   if (windowCheck) clearInterval(windowCheck);
   windowCheck = null;
   onInbox(null);
@@ -81,5 +86,11 @@ export function connectData(url: string, fetchToken: AuthTokenFetcher | null, on
     {},
     (counts) => onCounts(counts),
     (err) => console.error('[yoji] attention query failed:', err.message),
+  );
+  unsubscribePlain = client.onUpdate(
+    api.plainChats.list,
+    {},
+    (chats) => onPlain(chats),
+    (err) => console.error('[yoji] plain chats query failed:', err.message),
   );
 }

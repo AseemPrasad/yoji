@@ -2,10 +2,11 @@
 // house model, a server that refuses them, yoji Agent's JSON steps on every route) sometimes falls back to the markup it
 // was trained to call tools with: Anthropic's invoke and parameter tags, or the tool_call tag Qwen, Hermes and others
 // use. yoji reads those calls so they run (shared/agent.ts parseStep, providers/models.ts textTools), and never shows
-// the markup: every reply is saved (agent.finish) and drawn without it. Markup inside a code block or inline code is
-// left alone, so an answer about the syntax still reads.
+// the markup: every reply is saved (agent.finish) and drawn without it, even when the reply stops partway through a tag.
+// Markup inside a code block or inline code is left alone, so an answer about the syntax still reads.
 
-export interface TextCall { name: string; args: Record<string, unknown> }
+/** `body` is what an invoke with no parameter tags holds as plain text, such as <invoke name="web_search">a query</invoke>. */
+export interface TextCall { name: string; args: Record<string, unknown>; body?: string }
 
 const INVOKE = /<(?:[a-z]+:)?invoke\s+name\s*=\s*["']([^"']+)["']\s*>([\s\S]*?)<\/(?:[a-z]+:)?invoke\s*>/gi;
 const PARAMETER = /<(?:[a-z]+:)?parameter\s+name\s*=\s*["']([^"']+)["']\s*>([\s\S]*?)<\/(?:[a-z]+:)?parameter\s*>/gi;
@@ -17,10 +18,13 @@ const LEFTOVERS = [
   /<\/?(?:[a-z]+:)?function_calls\s*>/gi,
   PARAMETER,
   /<(?:[a-z]+:)?invoke\b[\s\S]*$/i,
+  /<(?:[a-z]+:)?parameter\b[\s\S]*$/i,
   /<tool_call>[\s\S]*$/i,
   /<\/(?:(?:[a-z]+:)?invoke|(?:[a-z]+:)?parameter|tool_call)\s*>/gi,
 ];
 const MARKUP = /<\/?(?:[a-z]+:)?(?:invoke|parameter|function_calls|tool_call)\b/i;
+/** A tag the reply stopped in the middle of, at its very end, such as "<", "</", "</inv" or '<parameter name="q'. */
+const CUT_TAG = /<\/?(?:[a-z_][\w:.-]*(?:\s[^<>]*)?)?$/i;
 /** Fenced code blocks (an unclosed one runs to the end) and inline code. */
 const CODE = /(\x60\x60\x60[\s\S]*?(?:\x60\x60\x60|$)|\x60[^\x60\n]+\x60)/;
 
@@ -58,6 +62,11 @@ export function toolCallsInText(text: string): TextCall[] {
     for (const m of prose.matchAll(new RegExp(INVOKE.source + '|' + TOOL_CALL.source, 'gi'))) {
       if (m[1] !== undefined) {
         const params = [...m[2]!.matchAll(PARAMETER)].map((p) => [p[1]!, value(p[2]!)] as const);
+        if (!params.length) {
+          const body = m[2]!.trim(), json = record(body);
+          out.push(Object.keys(json).length ? { name: m[1].trim(), args: json } : { name: m[1].trim(), args: {}, ...(body ? { body } : {}) });
+          continue;
+        }
         const [only] = params, wrapped = params.length === 1 && /^(?:args|arguments|input)$/.test(only![0]) && record(only![1]);
         out.push({ name: m[1].trim(), args: wrapped && Object.keys(wrapped).length ? wrapped : Object.fromEntries(params) });
         continue;
@@ -84,10 +93,20 @@ export function fieldsInMarkup(text: string): Record<string, unknown> | null {
   return out;
 }
 
-/** A reply without any tool-call markup outside code; empty when the markup was all it had. */
-export function withoutToolCalls(text: string): string {
-  if (!MARKUP.test(text)) return text;
-  return outsideCode(text, (prose) => [ANY_INVOKE, TOOL_CALL, ...LEFTOVERS].reduce((s, re) => s.replace(re, ''), prose))
+/**
+ * A reply without any tool-call markup outside code, and without a tag it stopped partway through; empty when the markup
+ * was all it had. `tags` are more tag names to take out the same way, whole or cut off: a plain chat's web tools, which
+ * its text protocol calls as <web_search>query</web_search> (convex/providers/models.ts textTools).
+ */
+export function withoutToolCalls(text: string, tags: readonly string[] = []): string {
+  const names = tags.map((t) => t.replace(/[^\w-]/g, '')).filter(Boolean).join('|');
+  const own = names ? [new RegExp('<(' + names + ')>[\\s\\S]*?<\\/\\1\\s*>', 'g'), new RegExp('<(?:' + names + ')>[\\s\\S]*$'), new RegExp('<\\/(?:' + names + ')\\s*>', 'g')] : [];
+  const parts = text.split(CODE), last = parts.length - 1;
+  const cut = last % 2 === 0 && CUT_TAG.test(parts[last]!);
+  if (!MARKUP.test(text) && !cut && !(names && new RegExp('<\\/?(?:' + names + ')>').test(text))) return text;
+  return parts
+    .map((part, i) => (i % 2 ? part : [ANY_INVOKE, TOOL_CALL, ...LEFTOVERS, ...own, ...(i === last ? [CUT_TAG] : [])].reduce((s, re) => s.replace(re, ''), part)))
+    .join('')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();

@@ -4,6 +4,8 @@ export default {
   'notice.agent.question': '{agent} has a question · {where}',
   'notice.agent.failed': '{agent} failed · {where}',
   'notice.agent.finished': '{agent} finished · {where}',
+  'notice.chat.finished': 'Chat replied · {where}',
+  'notice.chat.failed': 'Chat failed · {where}',
   'notice.outputs': { one: '{count} output ready', other: '{count} outputs ready' },
   'notice.likedComment': '{author} liked your comment on {title}',
   'notice.likedTask': '{author} liked your task',

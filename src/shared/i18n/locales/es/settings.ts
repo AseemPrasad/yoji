@@ -257,6 +257,7 @@ export default {
   'settings.notif.slack': 'Menciones, mensajes directos y respuestas en los hilos que sigues.',
   'settings.notif.asana': 'Tareas que te asignan y comentarios en tus tareas.',
   'settings.notif.canvas': 'Chats que terminan, fallan o te hacen una pregunta.',
+  'settings.notif.chats': 'Respuestas de un modelo que terminan o fallan mientras no estás.',
   'settings.notif.sessions': 'Sesiones de tareas',
   'settings.notif.sessions.desc': 'Cuando empieza una sesión que planificaste. Solo la app de escritorio las muestra.',
   'settings.notif.signIns': 'Los nuevos inicios de sesión en tu cuenta siempre te avisan, en todos los dispositivos.',

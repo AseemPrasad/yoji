@@ -27,7 +27,8 @@ import { setUpDeployment } from './deploySetup';
 import { pairDevice } from './pairing';
 import { handledSet } from '../shared/attention';
 import type { Counts, InboxItem } from '../shared/integrations';
-import { dismissHandled, notifyInbox, notifySignIns, scheduleNotifications } from './notify';
+import { dismissHandled, notifyInbox, notifyPlain, notifySignIns, scheduleNotifications } from './notify';
+import type { PlainPanelChat } from '../shared/agentsPanel';
 import { notifyOff as readNotifyOff, type NotifySource } from '../shared/notifySources';
 import { hideWindow } from './fullscreen';
 import { holdPages, pagesReach, registerAppScheme, serveApp } from './appProtocol';
@@ -201,6 +202,11 @@ function onInbox(items: InboxItem[] | null): void {
   onAttention();
 }
 
+/** A plain chat's reply that finished or failed while you were away notifies like an agent chat's, and opens it in Agents. */
+function onPlain(chats: PlainPanelChat[] | null): void {
+  notifyPlain(chats, notificationsOn(), (chat) => showMain({ type: 'openChat', chat }), notifyOff);
+}
+
 function onCounts(next: Counts | null): void {
   counts = next;
   onAttention();
@@ -220,7 +226,7 @@ function connect(): void {
   const s = settings();
   // A page loaded before this deployment can't reach it (csp.ts), as when first run signs in.
   if (pagesReach(s.convexUrl)) reloadPages();
-  connectData(s.convexUrl, account() ? ({ forceRefreshToken }) => authToken(forceRefreshToken) : null, onData, onInbox, onCounts);
+  connectData(s.convexUrl, account() ? ({ forceRefreshToken }) => authToken(forceRefreshToken) : null, onData, onInbox, onCounts, onPlain);
   unwatchMe?.();
   unwatchMe = dataClient()?.onUpdate(api.account.me, {}, (me) => {
     noteProfile(me);

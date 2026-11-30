@@ -5,7 +5,8 @@ import { t } from '../shared/i18n';
 import { settings } from './config';
 import { noticeHandled } from '../shared/attention';
 import { signInNoticeText, type SignInNotice } from '../shared/claim';
-import { inboxNotices } from '../shared/inboxNotice';
+import { inboxNotices, plainNotices } from '../shared/inboxNotice';
+import { plainWaiting, type PlainPanelChat } from '../shared/agentsPanel';
 import { notifiesAbout } from '../shared/notifySources';
 import type { InboxItem } from '../shared/integrations';
 import { sessionNotice } from '../shared/menubar';
@@ -118,6 +119,51 @@ export function notifyInbox(items: InboxItem[] | null, enabled: boolean, open: (
     n.on('close', done);
     n.show();
   }
+}
+
+/** Each plain chat's newest repliedAt as last listed (null until the first list after connecting), and the chats themselves. */
+let seenPlain: Map<string, number> | null = null;
+const plainNow = new Map<string, PlainPanelChat>();
+/** How long a finished reply waits before it notifies: a chat you're watching is marked read by then and stays quiet. */
+const PLAIN_SETTLE_MS = 1500;
+
+/**
+ * A notification for each plain chat whose reply finishes or fails while yoji runs and you haven't opened it, like an
+ * agent chat's (src/shared/inboxNotice.ts plainNotices). The first list after connecting only records what's there,
+ * and a reply older than ten minutes stays quiet. It comes down once you open the chat (dismissHandled).
+ */
+export function notifyPlain(chats: PlainPanelChat[] | null, enabled: boolean, open: (chat: string) => void, off: ReadonlySet<string> = new Set()): void {
+  if (!chats) {
+    seenPlain = null;
+    plainNow.clear();
+    return;
+  }
+  const was = seenPlain;
+  seenPlain = new Map(chats.map((c) => [c._id, c.repliedAt ?? 0]));
+  plainNow.clear();
+  for (const c of chats) plainNow.set(c._id, c);
+  if (!was) return;
+  const fresh = chats.filter((c) => c.repliedAt && c.repliedAt > (was.get(c._id) ?? 0) && c.repliedAt > Date.now() - 10 * 60e3);
+  if (!enabled || !fresh.length || !notifiesAbout(off, 'chats') || !Notification.isSupported()) return;
+  setTimeout(() => {
+    const still = fresh.flatMap((c) => {
+      const now = plainNow.get(c._id);
+      return now && now.repliedAt === c.repliedAt && plainWaiting(now) ? [now] : [];
+    });
+    if (paused()) return;
+    for (const { id, title, body, chat } of plainNotices(still)) {
+      const n = new Notification({ title, body: body.replace(/\s+/g, ' ').slice(0, 220), silent: false });
+      const done = () => (live.delete(n), notices.delete(n));
+      live.add(n);
+      notices.set(n, [id]);
+      n.on('click', () => {
+        done();
+        open(chat);
+      });
+      n.on('close', done);
+      n.show();
+    }
+  }, PLAIN_SETTLE_MS);
 }
 
 const seenSignIns = new Set<string>();

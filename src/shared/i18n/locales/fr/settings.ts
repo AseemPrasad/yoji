@@ -251,6 +251,7 @@ export default {
   'settings.notif.slack': 'Les mentions, messages directs et réponses dans les fils que vous suivez.',
   'settings.notif.asana': 'Les tâches qui vous sont assignées et les commentaires sur vos tâches.',
   'settings.notif.canvas': 'Les chats qui se terminent, échouent ou vous posent une question.',
+  'settings.notif.chats': 'Les réponses d’un modèle qui se terminent ou échouent pendant votre absence.',
   'settings.notif.sessions': 'Sessions de tâches',
   'settings.notif.sessions.desc': 'Quand une session prévue commence. Seule l’app de bureau les affiche.',
   'settings.notif.signIns': 'Les nouvelles connexions à votre compte vous notifient toujours, sur tous les appareils.',

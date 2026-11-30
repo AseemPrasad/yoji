@@ -5,6 +5,9 @@ import { agentsBadgeCount, chatList, inboxUnread } from './agents';
 import { captainsBadge, type Captain } from './captains';
 import type { InboxItem } from './integrations';
 import { CANVAS } from './canvasAgent';
+import { plainWaiting, type PlainPanelChat } from './agentsPanel';
+
+type PlainState = Pick<PlainPanelChat, 'working' | 'stalled' | 'repliedAt' | 'failed' | 'readAt'>;
 
 export interface Attention {
   /** Unread rows the Inbox shows. */
@@ -13,7 +16,9 @@ export interface Attention {
   canvas: number;
   /** Captains waiting on you that you haven't cleared. */
   captains: number;
-  /** The Agents counter: canvas + captains. */
+  /** Plain model chats that failed or have a reply you haven't read (agentsPanel plainWaiting). */
+  chats: number;
+  /** The Agents counter: canvas + captains + chats. */
   agents: number;
   /** The app icon: inbox + agents. */
   badge: number;
@@ -21,10 +26,10 @@ export interface Attention {
 
 type Row = Pick<InboxItem, 'provider' | 'kind' | 'read' | 'archived' | typeof CANVAS>;
 
-/** `inbox` is the Inbox's rows, `canvas` every agent turn (agents:list), `captains` the Captains with yoji's cleared flags. */
-export function attention(inbox: readonly Row[], canvas: readonly InboxItem[], captains: readonly Captain[]): Attention {
-  const a = agentsBadgeCount(chatList(canvas)), c = captainsBadge(captains), i = inboxUnread(inbox);
-  return { inbox: i, canvas: a, captains: c, agents: a + c, badge: i + a + c };
+/** `inbox` is the Inbox's rows, `canvas` every agent turn (agents:list), `captains` the Captains with yoji's cleared flags, `plain` the plain chats (plainChats:list). */
+export function attention(inbox: readonly Row[], canvas: readonly InboxItem[], captains: readonly Captain[], plain: readonly PlainState[] = []): Attention {
+  const a = agentsBadgeCount(chatList(canvas)), c = captainsBadge(captains), i = inboxUnread(inbox), p = plain.filter(plainWaiting).length;
+  return { inbox: i, canvas: a, captains: c, chats: p, agents: a + c + p, badge: i + a + c + p };
 }
 
 /** The Inbox items a notification stands for: its own id, or every item a summary covers. */

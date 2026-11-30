@@ -290,13 +290,15 @@ const SOURCES: [NotifySource, string | Key, Key][] = [
   ['asana', 'Asana', 'settings.notif.asana'],
   [CANVAS, CANVAS_NAME, 'settings.notif.canvas'],
   ['sessions', 'settings.notif.sessions', 'settings.notif.sessions.desc'],
+  ['chats', 'agents.panel.chats', 'settings.notif.chats'],
 ];
 
 function Notifications(): ReactElement {
   const cfg = useConfig(), prefs = usePrefs(), { connections } = useIntegrations();
   const t = useT();
   const off = notifyOff(prefs);
-  const sources = SOURCES.filter(([id]) => id === 'sessions' || connections.some((c) => c.provider === id)).map(([id, title, desc]): [NotifySource, string, string] => [id, id === 'sessions' ? t(title as Key) : title, t(desc)]);
+  const own = (id: NotifySource) => id === 'sessions' || id === 'chats';
+  const sources = SOURCES.filter(([id]) => own(id) || connections.some((c) => c.provider === id)).map(([id, title, desc]): [NotifySource, string, string] => [id, own(id) ? t(title as Key) : title, t(desc)]);
   return (
     <>
       <Head title={t('settings.notifications')} desc={t('settings.notif.desc')} />

@@ -14,7 +14,7 @@ const cap = (id: string, extra: Partial<Captain> = {}): Captain => ({ id, name: 
 describe('attention', () => {
   it(`adds Inbox unread, ${CANVAS_NAME} chats that want you and Captains you have not cleared into the badge`, () => {
     const a = attention([row('a'), row('b', { read: true }), row('c', { archived: true })], [turn('x'), turn('y', { read: true })], [cap('k', { needsYou: true }), cap('l', { crewNeedsYou: 2, cleared: true }), cap('m')]);
-    expect(a).toEqual({ inbox: 1, canvas: 1, captains: 1, agents: 2, badge: 3 });
+    expect(a).toEqual({ inbox: 1, canvas: 1, captains: 1, chats: 0, agents: 2, badge: 3 });
   });
 
   it(`leaves archived ${CANVAS_NAME} chats out`, () => {

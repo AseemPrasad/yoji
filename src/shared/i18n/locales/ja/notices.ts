@@ -7,6 +7,8 @@ export default {
   'notice.agent.question': '{agent}から質問があります · {where}',
   'notice.agent.failed': '{agent}が失敗しました · {where}',
   'notice.agent.finished': '{agent}が完了しました · {where}',
+  'notice.chat.finished': 'チャットが返信しました · {where}',
+  'notice.chat.failed': 'チャットが失敗しました · {where}',
   'notice.outputs': { other: '{count}件の成果物ができました' },
   'notice.likedComment': '{author}が{title}へのコメントに「いいね」しました',
   'notice.likedTask': '{author}があなたのタスクに「いいね」しました',

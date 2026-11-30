@@ -254,6 +254,7 @@ export default {
   'settings.notif.slack': 'Mentions, direct messages and replies in threads you follow.',
   'settings.notif.asana': 'Tasks assigned to you and comments on your tasks.',
   'settings.notif.canvas': 'Chats that finish, fail or ask you a question.',
+  'settings.notif.chats': 'Replies from a model that finish or fail while you’re away.',
   'settings.notif.sessions': 'Task sessions',
   'settings.notif.sessions.desc': 'When a session you planned starts. Only the desktop app shows these.',
   'settings.notif.signIns': 'New sign-ins to your account always notify you, on every device.',

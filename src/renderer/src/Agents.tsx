@@ -20,10 +20,10 @@ import { AgentButton } from './AgentButton';
 import { Offline, useLoadState } from './Connection';
 import { AgentRow, ChatRow, DraftChatPane, SectionHead, MakeAgentDialog, StarterPane, StarterRow, type AgentDraft } from './AgentsBeta';
 import { PlainChatPane, plainOf } from './PlainChat';
-import { useAgentModel, useModelStatus, usePlainChats } from '../../shared/agentClient';
+import { plainRead, useAgentModel, useModelStatus, usePlainChats } from '../../shared/agentClient';
 import { chatMaker } from '../../shared/agentModels';
 import { useAgentConn } from './data';
-import { archivedChats, capyChatKey, panelChats, panelSections, panelTitle, STARTER_AGENT, type CapyChat, type PanelChat } from '../../shared/agentsPanel';
+import { archivedChats, capyChatKey, panelChats, panelSections, panelTitle, plainChatState, plainWaiting, STARTER_AGENT, type CapyChat, type PanelChat } from '../../shared/agentsPanel';
 import { ListRail } from './ListRail';
 import { useCapyChatsFrom } from '../../shared/integrations';
 import { clearCaptainFrom, syncError, integrationError, openExternal, prefetchCaptain, relativeTime, useAgentConnections, useCapyModels, useCaptains, useIntegrations, type IntegrationsSource } from './integrationsData';
@@ -294,7 +294,7 @@ export function Agents(): ReactElement {
   const via = (kind: 'capy' | 'mcp') => (agentConns && agentConns.length > 1 ? agentConns.find((c) => c.kind === kind)?.label : undefined);
   useEffect(() => {
     if (!focus) return;
-    if (focus.startsWith('capy:')) {
+    if (focus.startsWith('capy:') || focus.startsWith('plain:')) {
       setSelected(focus);
       return void setUI({ agentFocus: null });
     }
@@ -409,6 +409,18 @@ export function Agents(): ReactElement {
     seen.current = mark;
     if (current.turns.some((t) => !t.read)) void source.reviewChat(current.ref).catch(fail);
   }, [current, source, chosen]);
+  /**
+   * A plain chat you picked is marked read while you're looking at it (this window focused, Agents on screen): opening it
+   * clears its dot or failed badge, and a reply that finishes while you watch never shows as unread or notifies.
+   */
+  const plainShown = plainId && key === selected && paneLive ? (plainChats ?? []).find((c) => c._id === plainId) : undefined;
+  useEffect(() => {
+    if (!plainShown || !agentConn) return;
+    const mark = () => document.hasFocus() && plainWaiting(plainShown) && void plainRead(agentConn, plainShown._id).catch(fail);
+    mark();
+    window.addEventListener('focus', mark);
+    return () => window.removeEventListener('focus', mark);
+  }, [plainShown, agentConn]);
   useLayoutEffect(() => {
     listRef.current?.querySelector<HTMLElement>('.ag-row.on')?.scrollIntoView({ block: 'nearest' });
   }, [current?.key]);
@@ -452,7 +464,10 @@ export function Agents(): ReactElement {
     const rowMenu = (x: number, y: number, top: number) => setMenu({ x, y, key: c.key, top });
     const base = { on: key === c.key, tab: tabKey === c.key, menu: menu?.key === c.key, now, onPick: () => setSelected(c.key), onMenu: rowMenu };
     if (c.canvas) return <ChatRow key={c.key} {...base} id={c.key} title={panelTitle(c)} sub={c.canvas.chatNo ? t('agents.list.chatNo', { number: c.canvas.chatNo }) : undefined} at={c.canvas.at} pinnedAt={c.canvas.pinnedAt} unread={c.canvas.unread} needs={c.canvas.state === 'needs'} source={CANVAS} badge={<ChatBadge chat={c.canvas} />} line={c.canvas.line} dim={dim} onPin={() => pin(c.canvas!)} />;
-    if (c.plain) return <ChatRow key={c.key} {...base} id={c.key} title={panelTitle(c)} at={c.plain.updatedAt} unread={false} source="model" company={chatMaker(modelStatus, modelPick, c.plain.model, catalog)} dim={dim} />;
+    if (c.plain) {
+      const state = plainChatState(c.plain);
+      return <ChatRow key={c.key} {...base} id={c.key} title={panelTitle(c)} at={c.plain.updatedAt} unread={state.unread} needs={state.state === 'needs'} source="model" company={chatMaker(modelStatus, modelPick, c.plain.model, catalog)} badge={<ChatBadge chat={state} />} line={state.state === 'working' ? t('agents.list.working') : c.plain.line} dim={dim} />;
+    }
     if (c.capy) return <ChatRow key={c.key} {...base} id={c.key} title={panelTitle(c)} at={c.capy.lastActivityAt} pinnedAt={c.capy.pinnedAt} unread={c.capy.unread} needs={c.capy.needsYou} source="capy" line={c.capy.line} dim={dim} onPin={dim ? undefined : () => pinCapyChat(c.capy!)} read={() => prefetchCaptain(source, c.capy!.id)} />;
     return null;
   };

@@ -258,6 +258,7 @@ export default {
   'settings.notif.slack': 'メンション、ダイレクトメッセージ、フォロー中のスレッドへの返信。',
   'settings.notif.asana': '自分に割り当てられたタスクと、自分のタスクへのコメント。',
   'settings.notif.canvas': '完了したチャット、失敗したチャット、質問してきたチャット。',
+  'settings.notif.chats': '離れている間にモデルの返信が完了または失敗したとき。',
   'settings.notif.sessions': 'タスクのセッション',
   'settings.notif.sessions.desc': '予定したセッションが始まったとき。デスクトップアプリでのみ表示されます。',
   'settings.notif.signIns': 'アカウントへの新しいサインインは、すべてのデバイスで常に通知されます。',

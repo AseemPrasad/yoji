@@ -71,6 +71,7 @@ import type * as tags from "../tags.js";
 import type * as tasks from "../tasks.js";
 import type * as tokens from "../tokens.js";
 import type * as toolSources from "../toolSources.js";
+import type * as turns from "../turns.js";
 import type * as undo from "../undo.js";
 import type * as validators from "../validators.js";
 import type * as voice from "../voice.js";
@@ -146,6 +147,7 @@ declare const fullApi: ApiFromModules<{
   tasks: typeof tasks;
   tokens: typeof tokens;
   toolSources: typeof toolSources;
+  turns: typeof turns;
   undo: typeof undo;
   validators: typeof validators;
   voice: typeof voice;

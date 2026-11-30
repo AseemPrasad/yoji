@@ -10,7 +10,9 @@ import { getAuthSessionId } from '@convex-dev/auth/server';
 import { ConvexError, v } from 'convex/values';
 import { HANDLED_LIMIT } from '../src/shared/attention';
 import { attentionNow, handledIds } from './attention';
-import { inboxNotices } from '../src/shared/inboxNotice';
+import { inboxNotices, plainNotices } from '../src/shared/inboxNotice';
+import { plainWaiting } from '../src/shared/agentsPanel';
+import { plainRows } from './plainChats';
 import { NOTIFY_PREF, notifiesAbout, notifyOff } from '../src/shared/notifySources';
 import { signInNoticeText } from '../src/shared/claim';
 import { isLang, translator, type Lang, type Translate } from '../src/shared/i18n';
@@ -177,6 +179,14 @@ export const claim = internalMutation({
     const fresh = (await ctx.db.query('inbox').withIndex('by_created', (q) => q.gt('createdAt', since)).order('desc').collect())
       .filter((i) => !i.read && !i.archived && (i.notifiedAt ?? 0) < i.createdAt);
     for (const i of fresh) await ctx.db.patch(i._id, { notifiedAt: i.createdAt });
+    const plain = (await plainRows(ctx)).filter((c) => c.repliedAt && c.repliedAt > since && plainWaiting(c));
+    const replied: typeof plain = [];
+    for (const c of plain) {
+      const row = await ctx.db.get(c._id);
+      if (!row || (row.notifiedAt ?? 0) >= c.repliedAt!) continue;
+      await ctx.db.patch(c._id, { notifiedAt: c.repliedAt });
+      replied.push(c);
+    }
     const { badge } = await attentionNow(ctx);
     const handled = (await handledIds(ctx)).slice(0, HANDLED_LIMIT);
     const handledKey = handled.join(',');
@@ -184,13 +194,14 @@ export const claim = internalMutation({
     for (const t of stale) await ctx.db.patch(t._id, { badge, handled: handledKey });
     const now = Date.now(), quiet = (t: (typeof tokens)[number]) => !!t.off || (t.pausedUntil ?? 0) > now;
     const off = notifyOff({ [NOTIFY_PREF]: (await ctx.db.query('prefs').withIndex('by_name', (q) => q.eq('name', NOTIFY_PREF)).unique())?.value });
-    const notifying = fresh.filter((i) => notifiesAbout(off, i.provider));
-    const sends = notifying.length ? await byLanguage(ctx, tokens.filter((t) => !quiet(t)), (tr) => inboxNotices(notifying, tr)) : [];
+    const notifying = fresh.filter((i) => notifiesAbout(off, i.provider)), chats = notifiesAbout(off, 'chats') ? replied : [];
+    const any = notifying.length + chats.length > 0;
+    const sends = any ? await byLanguage(ctx, tokens.filter((t) => !quiet(t)), (tr) => [...inboxNotices(notifying, tr), ...plainNotices(chats, tr)]) : [];
     return {
       sends,
       badge,
       handled,
-      badgeOnly: notifying.length ? tokens.filter(quiet).map((t) => t.token) : stale.map((t) => t.token),
+      badgeOnly: any ? tokens.filter(quiet).map((t) => t.token) : stale.map((t) => t.token),
     };
   },
 });

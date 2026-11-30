@@ -6,8 +6,8 @@ import { CANVAS } from './canvasAgent';
 /** The prefs row: the sources turned off, comma separated; unset or empty notifies about everything. */
 export const NOTIFY_PREF = 'notifyOff';
 
-/** Inbox providers that notify, and task sessions, which only the Mac shows. */
-export const NOTIFY_SOURCES = ['slack', 'asana', CANVAS, 'sessions'] as const;
+/** Inbox providers that notify, task sessions, which only the Mac shows, and plain chats' replies (Agents › Chats). */
+export const NOTIFY_SOURCES = ['slack', 'asana', CANVAS, 'sessions', 'chats'] as const;
 export type NotifySource = (typeof NOTIFY_SOURCES)[number];
 
 const known = (s: string): s is NotifySource => (NOTIFY_SOURCES as readonly string[]).includes(s);

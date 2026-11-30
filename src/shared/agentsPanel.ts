@@ -75,8 +75,32 @@ export const STARTER_AGENT = {
 /** A Capy chat's row key in the panel. */
 export const capyChatKey = (c: Pick<CapyChat, 'id'>): string => `capychat:${c.id}`;
 
-/** A plain model chat as convex/plainChats.ts lists it. */
-export interface PlainPanelChat { _id: string; title: string; updatedAt: number; working: boolean; repliedAt?: number; model?: { provider: string; model: string } }
+/**
+ * A plain model chat as convex/plainChats.ts lists it: `working` while its reply runs, `stalled` while a reply that
+ * stopped showing life waits for recovery (src/shared/turnLease.ts), `repliedAt` once its reply ended and `failed`
+ * when that ended in an error, `readAt` when you last opened or sent in it, and `line` its newest reply's first line.
+ */
+export interface PlainPanelChat { _id: string; title: string; updatedAt: number; working: boolean; stalled?: boolean; repliedAt?: number; failed?: boolean; readAt?: number; line?: string; model?: { provider: string; model: string } }
+
+/**
+ * A plain chat's row state in the agent chats' own terms (Chat's state, need and unread), so the Mac and the phone
+ * draw it with the agent chats' ChatBadge: working while its reply runs, stale once that reply stalled, failed (needs)
+ * when it ended in an error you haven't opened, and unread when it finished after you last opened the chat. A chat
+ * with no readAt (one from before yoji kept it) reads as read.
+ */
+export function plainChatState(c: Pick<PlainPanelChat, 'working' | 'stalled' | 'repliedAt' | 'failed' | 'readAt'>): Pick<Chat, 'state' | 'need' | 'unread'> {
+  if (c.stalled) return { state: 'stale', unread: false };
+  if (c.working) return { state: 'working', unread: false };
+  const fresh = c.readAt !== undefined && c.repliedAt !== undefined && c.repliedAt > c.readAt;
+  if (c.failed && fresh) return { state: 'needs', need: 'failed', unread: false };
+  return { state: 'ready', unread: fresh };
+}
+
+/** Whether a plain chat counts toward the Agents counter and app badge, as an agent chat that needs you or has a reply you haven't read does. */
+export const plainWaiting = (c: Pick<PlainPanelChat, 'working' | 'stalled' | 'repliedAt' | 'failed' | 'readAt'>): boolean => {
+  const s = plainChatState(c);
+  return s.state === 'needs' || s.unread;
+};
 /** A plain chat's row key in the Agents list. */
 export const plainKey = (id: string): string => `plain:${id}`;
 

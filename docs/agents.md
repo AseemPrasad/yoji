@@ -24,7 +24,9 @@ Capy has no push, so yoji polls it. The poll runs only while a yoji app is open,
 
 Settings → Models connects a plain model API that runs yoji's own features: yoji Agent (⌘J) and AI task drafts. Add an Anthropic or OpenAI key, or any OpenAI-compatible server with its base URL (and a key if it needs one). A base URL must be public and `https://`. A server on a private network, or on the backend's own machine such as Ollama at `http://localhost:11434/v1`, works with `YOJI_ALLOW_PRIVATE_URLS=1`, which `pnpm run setup` sets on a local deployment ([self-hosting.md](self-hosting.md#mcp-servers-for-yoji-agent)). yoji checks the key by listing the provider's models, then stores it encrypted in the deployment, and you pick which model to use.
 
-yoji Agent asks every model for one JSON object per step, on every route. Models sometimes call a tool in the markup they were trained on instead, such as Anthropic's `<invoke>` tags or a `<tool_call>` tag. yoji reads those calls and runs them like any other step, and no answer, in yoji Agent or in Chats, ever shows tool-call markup outside a code block.
+yoji Agent asks every model for one JSON object per step, on every route. Models sometimes call a tool in the markup they were trained on instead, such as Anthropic's `<invoke>` tags or a `<tool_call>` tag. yoji reads those calls and runs them like any other step, and no answer, in yoji Agent or in Chats, ever shows tool-call markup outside a code block. That holds for a reply that stops partway through a tag too, such as one that ends in `</`.
+
+Each reply, in yoji Agent and in Chats, runs on your Convex deployment as one scheduled run, so leaving the chat, switching tabs or closing the app never stops it, and it is there when you come back. If that run ends without finishing its reply (a deploy, a crash, Convex's ten-minute limit), the reply shows "This reply stopped before it finished. Ask again?" straight away, your next message goes through instead of waiting behind it, and the server marks it as stopped within 11 minutes (`convex/turns.ts`).
 
 ### Web search in Chats
 

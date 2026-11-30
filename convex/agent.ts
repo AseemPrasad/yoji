@@ -31,6 +31,8 @@ import { capyAdapter, capyConn, capyConnected } from './adapters/capy';
 import { CANVAS } from '../src/shared/canvasAgent';
 import { makePick } from './models';
 import { withoutToolCalls } from '../src/shared/toolCallText';
+import { asRead, endStalled, stalled, startTurn } from './turns';
+import { nudgePush } from './push';
 
 /** A model the composer picked: a connected provider's id, or the house model's, and the model on it. */
 const chatModel = v.object({ provider: v.string(), model: v.string() });
@@ -145,8 +147,9 @@ const withCard = (m: Doc<'agentMessages'>, i: number, card: Card) => m.cards.map
 /* ---------- what the apps call ---------- */
 
 /**
- * The 40 newest chats, each with `working` (its last reply is still going) and `repliedAt` (when its last reply
- * finished; none while it works, or when you stopped it), from its last message. The Mac's tabs and History mark a chat
+ * The 40 newest chats, each with `working` (its last reply is still going), `stalled` (its run ended without finishing it,
+ * convex/turns.ts) and `repliedAt` (when its last reply finished; none while it works, or when you stopped it), from its
+ * last message. The Mac's tabs and History mark a chat
  * that's working or has a reply you haven't seen from these.
  */
 export const chats = userQuery({
@@ -154,9 +157,9 @@ export const chats = userQuery({
   handler: async (ctx) =>
     Promise.all((await ctx.db.query('agentChats').withIndex('by_updated').order('desc').filter((q) => q.neq(q.field('plain'), true)).take(40)).map(async (c) => {
       const last = await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', c._id)).order('desc').first();
-      const working = last?.status === 'working';
-      const repliedAt = last?.role === 'assistant' && !working && !last.stopped ? last.doneAt ?? last.createdAt : undefined;
-      return { _id: c._id, title: c.title, updatedAt: c.updatedAt, working, ...(repliedAt ? { repliedAt } : {}), ...(c.model ? { model: { provider: c.model.provider, model: c.model.model } } : {}) };
+      const dead = !!last && (await stalled(ctx, last)), working = last?.status === 'working' && !dead;
+      const repliedAt = last?.role === 'assistant' && !working && !dead && !last.stopped ? last.doneAt ?? last.createdAt : undefined;
+      return { _id: c._id, title: c.title, updatedAt: c.updatedAt, working, ...(dead ? { stalled: true } : {}), ...(repliedAt ? { repliedAt } : {}), ...(c.model ? { model: { provider: c.model.provider, model: c.model.model } } : {}) };
     })),
 });
 
@@ -165,7 +168,9 @@ export const messages = userQuery({
   handler: async (ctx, { chatId }) => {
     const id = ctx.db.normalizeId('agentChats', chatId);
     if (!id) return [];
-    return Promise.all((await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', id)).collect()).map(async ({ cards, files, ...m }) => ({
+    const rows = await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', id)).collect();
+    const read = await Promise.all(rows.map(async (m) => asRead(m, await stalled(ctx, m))));
+    return Promise.all(read.map(async ({ cards, files, runId: _runId, ...m }) => ({
       ...m,
       cards: cards.map(({ undo, playbooks, links, calls, ...c }) => ({ ...c, undoable: !!(undo?.length || playbooks?.length || links?.length) })),
       ...(files ? { files: await Promise.all(files.map(async ({ storageId, ...f }) => ({ ...f, url: await ctx.storage.getUrl(storageId) }))) } : {}),
@@ -197,7 +202,10 @@ export const send = userMutation({
     if (chat) {
       if ((await ctx.db.get(chat))?.plain) throw new ConvexError('That chat is a plain chat in Agents');
       const last = await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', chat!)).order('desc').first();
-      if (last?.status === 'working') throw new ConvexError('yoji Agent is still answering');
+      if (last?.status === 'working') {
+        if (!(await stalled(ctx, last))) throw new ConvexError('yoji Agent is still answering');
+        await endStalled(ctx, last);
+      }
       await ctx.db.patch(chat, { updatedAt: now });
     } else {
       const pick = model ? await makePick(ctx, model.provider, model.model) : null;
@@ -205,7 +213,7 @@ export const send = userMutation({
     }
     await ctx.db.insert('agentMessages', { chatId: chat, role: 'user', text: body, status: 'done', steps: [], cards: [], ...(context ? { context } : {}), ...(requestId ? { requestId } : {}), createdAt: now });
     const reply = await ctx.db.insert('agentMessages', { chatId: chat, role: 'assistant', text: '', status: 'working', steps: [], cards: [], today, timezone, ...(isLang(language) ? { language } : {}), createdAt: now + 1 });
-    await ctx.scheduler.runAfter(0, internal.agent.run, { messageId: reply });
+    await startTurn(ctx, reply, internal.agent.run);
     return { chatId: chat as string, messageId: reply as string };
   },
 });
@@ -510,6 +518,7 @@ export const finish = internalMutation({
     const text = withoutToolCalls(rest.text), empty = !text && !!rest.text.trim();
     await ctx.db.patch(messageId, { ...rest, ...(empty ? { text: 'I didn’t get an answer back. Try again?', status: 'error' as const } : { text }), doneAt: Date.now() });
     await ctx.db.patch(m.chatId, { updatedAt: Date.now() });
+    if ((await ctx.db.get(m.chatId))?.plain) await nudgePush(ctx);
     return null;
   },
 });

@@ -7,6 +7,8 @@ export default {
   'notice.agent.question': '{agent} hat eine Frage · {where}',
   'notice.agent.failed': '{agent} ist fehlgeschlagen · {where}',
   'notice.agent.finished': '{agent} ist fertig · {where}',
+  'notice.chat.finished': 'Chat hat geantwortet · {where}',
+  'notice.chat.failed': 'Chat ist fehlgeschlagen · {where}',
   'notice.outputs': { one: '{count} Ergebnis bereit', other: '{count} Ergebnisse bereit' },
   'notice.likedComment': '{author} gefällt dein Kommentar zu {title}',
   'notice.likedTask': '{author} gefällt deine Aufgabe',

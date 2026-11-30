@@ -33,7 +33,7 @@ import { toast } from './store';
 import { UploadChips, useUploads } from './uploads';
 import { plainKey } from '../../shared/agentsPanel';
 import { useT } from '../../shared/i18n/react';
-import { withoutToolCalls } from '../../shared/toolCallText';
+import { chatReply } from '../../shared/webSearch';
 
 /** The plain chat a row key in the Agents list names (agentsPanel plainKey). */
 export const plainOf = (key: string | null): string | null => (key?.startsWith('plain:') ? key.slice(6) : null);
@@ -144,7 +144,7 @@ export function PlainChatPane({ id, source, onStarted }: { id: string | null; so
       <div key={m._id} className="ag-msg" data-place={m._id}>
         <div className="ag-msg-b">
           {m.steps?.length ? <Work m={m} /> : null}
-          {m.status !== 'working' ? <Markdown className={`ag-text ${m.status === 'error' ? 'dim' : ''}`} text={withoutToolCalls(m.text)} /> : null}
+          {m.status !== 'working' ? <Markdown className={`ag-text ${m.status === 'error' ? 'dim' : ''}`} text={chatReply(m.text)} /> : null}
           {m.status === 'done' && m.sources?.length ? (
             <div className="ya-src ag-web-src" aria-label={t('agents.panel.sources')}>
               {m.sources.filter((x) => x.kind === 'url').map((x) => <button key={x.id} type="button" className="url" title={x.id} onClick={() => openExternal(x.id)}>{x.label}</button>)}

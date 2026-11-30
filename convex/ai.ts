@@ -62,7 +62,7 @@ export async function generate(ctx: ActionCtx, messages: ChatTurn[], options: Ge
   if (row) return models.generate(await openEndpoint(row), messages, options);
   const fallback = convexOverlay.model;
   const c = fallback && (await ctx.runQuery(internal.ai.canvasConnection, {}));
-  return c ? fallback.generate(await accessToken(ctx, c), messages, house ? { ...options, model: house.model } : options) : null;
+  return c ? fallback.generate(await accessToken(ctx, c), models.textOnly(messages), house ? { ...options, model: house.model } : options) : null;
 }
 
 /** A task draft's prompt with its language line: the sending device's language, from an app that sends one. */

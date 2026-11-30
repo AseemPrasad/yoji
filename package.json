@@ -23,7 +23,7 @@
     "convex": "convex dev",
     "seed": "node scripts/seed.mjs",
     "build": "electron-vite build && node scripts/backendKit.mjs",
-    "build:mac": "pnpm build && electron-builder --mac --arm64",
+    "build:mac": "pnpm build && bash scripts/release-mac.sh --build",
     "build:win": "pnpm build && electron-builder --win --x64",
     "build:linux": "pnpm build && electron-builder --linux --x64",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p convex",

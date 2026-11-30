@@ -36,7 +36,7 @@ Names that people using the app never see can stay, which keeps upstream changes
 
 ## Third-party marks
 
-yoji shows other companies' logos only to name the service or model they stand for. They're in `src/shared/brands`, unchanged from each company's published logo, and they belong to their owners. They aren't licensed under the Apache License 2.0, and showing them doesn't mean that any of these companies makes or endorses yoji.
+yoji shows other companies' logos only to name the service or model they stand for. They're in `src/shared/brands`, as each company publishes them, and they belong to their owners. Claude models show Anthropic's Claude spark in Clay, the file from Anthropic's press kit. OpenAI's blossom is trimmed to the mark so it fits a small square. Google publishes the Gemini sparkle only as an image, so it's Google's PNG. They aren't licensed under the Apache License 2.0, and showing them doesn't mean that any of these companies makes or endorses yoji.
 
 | Logo | Owner | Where yoji shows it |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ yoji shows other companies' logos only to name the service or model they stand f
 | Slack | Slack Technologies | First run, Settings › Integrations, Inbox |
 | Asana | Asana | First run, Settings › Integrations, Inbox |
 | ElevenLabs | ElevenLabs | Settings › Integrations (voice input) |
-| Claude, Anthropic | Anthropic | "Created with Claude" on tasks; the model picker |
+| Claude, Anthropic | Anthropic | "Created with Claude" on tasks; the model picker and Claude chats |
 | OpenAI, Grok (xAI), Kimi (Moonshot AI), Z.ai, DeepSeek, Qwen (Alibaba Cloud), MiniMax, MiMo (Xiaomi), Hunyuan (Tencent), LongCat (Meituan), Meta, NVIDIA, Mistral AI, Particle | Each company | The model picker |
 
 A fork may keep a logo where it names the same service, as long as it follows that company's brand guidelines and doesn't suggest the company endorses the fork.

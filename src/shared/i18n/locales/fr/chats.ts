@@ -12,4 +12,7 @@ export default {
   'chats.thinking': 'Réflexion…',
   'chats.thinkingLabel': 'Réflexion',
   'chats.defaultModel': 'Modèle de discussion par défaut',
+  'chats.files.limits': 'Images PNG, JPEG, GIF ou WebP jusqu’à 5 Mo et PDF jusqu’à 8 Mo, {count} par message',
+  'chats.files.limitsImages': 'Images PNG, JPEG, GIF ou WebP jusqu’à 5 Mo, {count} par message',
+  'chats.files.off': '{model} ne peut pas lire d’images ni de fichiers dans cette discussion. Lancez une discussion avec un modèle de votre propre clé Anthropic ou OpenAI pour en joindre.',
 };

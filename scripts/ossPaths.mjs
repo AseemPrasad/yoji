@@ -56,7 +56,7 @@ export const PUBLISHED = [
   'src/renderer/src/assets/*.{png,svg}',
   'src/renderer/src/assets/fonts/*.{woff2,txt}',
   'src/renderer/src/markdownFixtures/*.md',
-  'src/shared/brands/*.svg',
+  'src/shared/brands/*.{svg,png}',
   'src/shared/i18n/REVIEW.md',
   'convex/**/*.ts',
   'convex/_generated/*.js',

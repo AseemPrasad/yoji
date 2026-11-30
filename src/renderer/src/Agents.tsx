@@ -20,12 +20,13 @@ import { AgentButton } from './AgentButton';
 import { Offline, useLoadState } from './Connection';
 import { AgentRow, ChatRow, DraftChatPane, SectionHead, MakeAgentDialog, StarterPane, StarterRow, type AgentDraft } from './AgentsBeta';
 import { PlainChatPane, plainOf } from './PlainChat';
-import { usePlainChats } from '../../shared/agentClient';
+import { useAgentModel, useModelStatus, usePlainChats } from '../../shared/agentClient';
+import { chatMaker } from '../../shared/agentModels';
 import { useAgentConn } from './data';
 import { archivedChats, capyChatKey, panelChats, panelSections, panelTitle, STARTER_AGENT, type CapyChat, type PanelChat } from '../../shared/agentsPanel';
 import { ListRail } from './ListRail';
 import { useCapyChatsFrom } from '../../shared/integrations';
-import { clearCaptainFrom, syncError, integrationError, openExternal, prefetchCaptain, relativeTime, useAgentConnections, useCaptains, useIntegrations, type IntegrationsSource } from './integrationsData';
+import { clearCaptainFrom, syncError, integrationError, openExternal, prefetchCaptain, relativeTime, useAgentConnections, useCapyModels, useCaptains, useIntegrations, type IntegrationsSource } from './integrationsData';
 import { invalidateToastUndo, layerOpen, setUI, toast, usePaneLive, useUI } from './store';
 import { Folded } from './Folded';
 import { Markdown } from './Markdown';
@@ -36,6 +37,7 @@ import { followArrived, followRejoin, followScrolled, nearBottom, startFollow } 
 import type { TabChat } from './Tabs';
 import { captainUrl, type Captain } from '../../shared/captains';
 import { SendLine } from './SendLine';
+import { DropPane } from './paneDrop';
 import { openFile, SentFileChip } from './attachFiles';
 import { Downloadable } from './download';
 import { canvasOriginal } from '../../shared/downloads';
@@ -326,7 +328,7 @@ export function Agents(): ReactElement {
    */
   const { chats: capyChats } = useCapyChatsFrom(source, true);
   const [agentDraft, setAgentDraft] = useState<AgentDraft | null>(null);
-  const plainChats = usePlainChats(useAgentConn());
+  const agentConn = useAgentConn(), plainChats = usePlainChats(agentConn), modelStatus = useModelStatus(agentConn), modelPick = useAgentModel(agentConn), catalog = useCapyModels().list;
   const capyConn = capsOn ? agentConns?.find((c) => c.kind === 'capy') : undefined;
   const sections = panelSections(liveCaps, panelChats(shownChats, capyChats ?? [], plainChats ?? []), !!capyConn);
   /**
@@ -450,7 +452,7 @@ export function Agents(): ReactElement {
     const rowMenu = (x: number, y: number, top: number) => setMenu({ x, y, key: c.key, top });
     const base = { on: key === c.key, tab: tabKey === c.key, menu: menu?.key === c.key, now, onPick: () => setSelected(c.key), onMenu: rowMenu };
     if (c.canvas) return <ChatRow key={c.key} {...base} id={c.key} title={panelTitle(c)} sub={c.canvas.chatNo ? t('agents.list.chatNo', { number: c.canvas.chatNo }) : undefined} at={c.canvas.at} pinnedAt={c.canvas.pinnedAt} unread={c.canvas.unread} needs={c.canvas.state === 'needs'} source={CANVAS} badge={<ChatBadge chat={c.canvas} />} line={c.canvas.line} dim={dim} onPin={() => pin(c.canvas!)} />;
-    if (c.plain) return <ChatRow key={c.key} {...base} id={c.key} title={panelTitle(c)} at={c.plain.updatedAt} unread={false} source="model" dim={dim} />;
+    if (c.plain) return <ChatRow key={c.key} {...base} id={c.key} title={panelTitle(c)} at={c.plain.updatedAt} unread={false} source="model" company={chatMaker(modelStatus, modelPick, c.plain.model, catalog)} dim={dim} />;
     if (c.capy) return <ChatRow key={c.key} {...base} id={c.key} title={panelTitle(c)} at={c.capy.lastActivityAt} pinnedAt={c.capy.pinnedAt} unread={c.capy.unread} needs={c.capy.needsYou} source="capy" line={c.capy.line} dim={dim} onPin={dim ? undefined : () => pinCapyChat(c.capy!)} read={() => prefetchCaptain(source, c.capy!.id)} />;
     return null;
   };
@@ -576,13 +578,13 @@ export function Agents(): ReactElement {
                 setSelected(k);
               }} />
             ) : (
-              <PlainChatPane key="new" id={null} onStarted={(k) => {
+              <PlainChatPane key="new" id={null} source={source ?? null} onStarted={(k) => {
                 setStarted(k);
                 setSelected(k);
               }} />
             )
           ) : plainId ? (
-            <PlainChatPane key={plainId} id={plainId} />
+            <PlainChatPane key={plainId} id={plainId} source={source ?? null} />
           ) : capyChatId && source ? (
             <CaptainPane key={capyChatId} id={capyChatId} source={source} onChanged={() => undefined} via="Capy" thread />
           ) : captainId && source ? <CaptainPane key={captainId} id={captainId} fallback={captains?.find((c) => c.id === captainId)} source={source} onChanged={refreshCaptains} via={via('capy')} /> : current && source ? <ChatPane key={current.key} chat={current} source={source} via={via('mcp')} archived={gone.has(current.key)} onArchive={(el) => archive(current, el)} onPin={() => pin(current)} /> : (
@@ -780,7 +782,7 @@ export function ChatPane({ chat, source, via, archived, onArchive, onPin, extra 
     if (newest) flashMessage(newest);
   }, [seek?.n, chatKey]);
   return (
-    <article className="ibx-pane ag-pane" aria-label={chat.title}>
+    <DropPane className="ibx-pane ag-pane" label={chat.title}>
       <AgentPaneHead face={<AgentAvatar agent={canvasFace} size={20} />} title={chat.title} via={via}>
         <button
           className="btn ghost ag-task"
@@ -842,6 +844,6 @@ export function ChatPane({ chat, source, via, archived, onArchive, onPin, extra 
       <Reply key={chatKeyOf(chat.latest)} item={chat.latest} mine={sentTexts(chat)} source={source} sends={sends} restore={editing} onRestored={() => setEditing(null)} />
       <AgentButton />
       {shown ? <Lightbox images={shown.images} start={shown.start} onClose={() => setShown(null)} /> : null}
-    </article>
+    </DropPane>
   );
 }

@@ -8,6 +8,7 @@
 #
 #   pnpm release:mac v0.2.0
 #   pnpm release:mac --check    checks this Mac can sign and notarize, without a tag, and changes nothing
+#   bash scripts/release-mac.sh --build    what build:mac runs after building: packages a local build (below)
 #
 # Run it from a clean checkout of the release repository at the tag, with gh signed in with write access to the
 # repository. The Developer ID, the App Store Connect key and the values that name them live only in the release
@@ -25,6 +26,9 @@ set +ax
 
 tag=${1:-}
 repo=${YOJI_RELEASE_REPO:-firecrawl/yoji}
+# --build hands the caller's own build settings to the packager. Nothing else here uses them.
+[ "$tag" != --build ] || build_env=(YOJI_SIGN_IDENTITY="${YOJI_SIGN_IDENTITY:-}" APPLE_API_KEY="${APPLE_API_KEY:-}"
+  APPLE_API_KEY_ID="${APPLE_API_KEY_ID:-}" APPLE_API_ISSUER="${APPLE_API_ISSUER:-}")
 secrets=(YOJI_TEAM_ID YOJI_SIGN_IDENTITY APPLE_API_KEY_ID APPLE_API_ISSUER)
 # The signing values come only from the release keychain. Nothing the shell exported is used or passed on.
 unset "${secrets[@]}" APPLE_API_KEY
@@ -39,7 +43,9 @@ fail() {
 # for the identity, and writes the notary key to a file in this run's private directory. close_keychain undoes all
 # three, and runs on every exit. Unattended, the keychain's password comes from the login keychain item
 # yoji-release-unlock and reaches security only on its standard input, never on a command line or in an environment.
-# Without that item, someone unlocks the keychain at the Mac before each run, and it stays open until the run ends.
+# Without that item, the run asks for the password at its terminal, keeps the keychain open until it ends, and stops at
+# once when there is no terminal. Nothing here ever runs a security command that could make macOS show a prompt: no read
+# reaches the release keychain before it is unlocked.
 kc=$HOME/Library/Keychains/yoji-release.keychain-db
 login_kc=$HOME/Library/Keychains/login.keychain-db
 work=$(mktemp -d)
@@ -47,9 +53,11 @@ opened=
 listed=
 others=()
 reopen=
+at_terminal() { [ -t 0 ]; }
 
+# open_keychain codesign opens it for codesign alone, without writing the notary key.
 open_keychain() {
-  local password line keychains
+  local password line keychains was=$opened
   [ -f "$kc" ] || fail "there is no release keychain at ~/Library/Keychains/yoji-release.keychain-db (docs/releasing.md, One-time setup)."
   opened=1
   if password=$(security find-generic-password -s yoji-release-unlock -a "$USER" -w "$login_kc" 2> /dev/null); then
@@ -57,10 +65,11 @@ open_keychain() {
     reopen=1
     printf 'unlock-keychain -p %s "%s"\n' "$password" "$kc" | security -i > /dev/null 2>&1 ||
       fail "the login keychain's yoji-release-unlock item doesn't unlock the release keychain (docs/releasing.md, One-time setup)."
+  elif [ -z "$was" ]; then
+    at_terminal || fail "there is no yoji-release-unlock item, so the release keychain opens only with its password typed at a terminal. Run this at the Mac (docs/releasing.md, One-time setup)."
+    security unlock-keychain "$kc" || fail "the release keychain is still locked."
   fi
   password=
-  security show-keychain-info "$kc" > /dev/null 2>&1 ||
-    fail "the release keychain is locked. Unlock it at the Mac with security unlock-keychain ~/Library/Keychains/yoji-release.keychain-db, then run again."
   keychains=$(security list-keychains -d user) || fail "can't read the keychain search list."
   others=()
   while IFS= read -r line; do
@@ -70,6 +79,7 @@ open_keychain() {
   done <<< "$keychains"
   listed=1
   security list-keychains -d user -s ${others[@]+"${others[@]}"} "$kc"
+  [ "${1:-}" != codesign ] || return 0
   (umask 077 && security find-generic-password -s yoji-release -a APPLE_API_KEY_P8 -w "$kc" 2> /dev/null | base64 --decode > "$work/notary.p8") ||
     fail "store APPLE_API_KEY_P8 in the release keychain (docs/releasing.md, One-time setup)."
 }
@@ -130,7 +140,7 @@ check_release_paths() {
   [ "$answer" = "$tag" ] || fail "stopped: $tag isn't signed."
 }
 
-[[ $tag =~ ^v[0-9] || $tag = --check ]] || fail "usage: pnpm release:mac v<version>, or pnpm release:mac --check"
+[[ $tag =~ ^v[0-9] || $tag = --check || $tag = --build ]] || fail "usage: pnpm release:mac v<version>, or pnpm release:mac --check"
 [ "$(uname -s) $(uname -m)" = "Darwin arm64" ] || fail "run this on an Apple Silicon Mac."
 cd "$(dirname "$0")/.."
 
@@ -154,6 +164,22 @@ if [ "$tag" = --check ]; then
     echo "release-mac: this Mac is ready to sign and notarize releases of $repo as $YOJI_SIGN_IDENTITY, unattended. The release keychain is locked again."
   else
     echo "release-mac: this Mac is ready to sign and notarize releases of $repo as $YOJI_SIGN_IDENTITY, once someone unlocks the release keychain at the Mac before each run. It is locked again."
+  fi
+  exit 0
+fi
+
+# build:mac packages what it just built. A build whose Developer ID is only in the release keychain (scripts/buildConfig.cjs)
+# is packaged with the keychain open for codesign alone: no notary key from it, and locked again afterwards. Any other
+# build is packaged as before, without touching the release keychain.
+if [ "$tag" = --build ]; then
+  [ "${YOJI_RELEASE:-}" != 1 ] || fail "build:mac doesn't build releases. Unset YOJI_RELEASE (docs/releasing.md)."
+  identity=$(env "${build_env[@]}" node -p "require('./scripts/buildConfig.cjs').signIdentity")
+  if [[ $identity == "Developer ID Application: "* ]] && [ -f "$kc" ] && ! security find-identity -p codesigning | grep -qF "\"$identity\""; then
+    open_keychain codesign
+    env "${build_env[@]}" pnpm exec electron-builder --mac --arm64
+    close_keychain
+  else
+    env "${build_env[@]}" pnpm exec electron-builder --mac --arm64
   fi
   exit 0
 fi

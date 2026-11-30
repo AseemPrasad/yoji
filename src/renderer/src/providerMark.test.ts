@@ -24,8 +24,9 @@ describe('model picker: a mark for every company in the catalog', () => {
   it('draws the mark from the brand files: one-colour as a mask, colour as an image, light and dark as a pair', () => {
     for (const p of Object.keys(MODEL_MARKS)) expect(html(p), p).toMatch(/\/brands\/[a-z-]+\.svg/);
     expect(html('xai')).toContain('mask:url(&quot;/brands/grok.svg&quot;)');
-    expect(html('anthropic')).toContain('mask:url(&quot;/brands/anthropic.svg&quot;)');
-    expect(html('google')).toContain('<img class="pmark-color" src="/brands/gemini.svg" width="14" height="14" alt="" aria-hidden="true"/>');
+    expect(html('anthropic')).toContain('<span class="pmark-color" aria-hidden="true" style="width:14px;height:14px;transform:scale(1.05)"><img src="/brands/claude-clay.svg" alt=""/></span>');
+    expect(html('openai')).toContain('<img class="lt" src="/brands/openai-light.svg" alt=""/><img class="dk" src="/brands/openai-dark.svg" alt=""/>');
+    expect(html('google')).toContain('<span class="pmark-color" aria-hidden="true" style="width:14px;height:14px;transform:scale(1.15)"><img src="/brands/gemini.svg" alt=""/></span>');
     expect(html('moonshotai')).toContain('<img class="lt" src="/brands/kimi-light.svg" alt=""/><img class="dk" src="/brands/kimi-dark.svg" alt=""/>');
   });
 

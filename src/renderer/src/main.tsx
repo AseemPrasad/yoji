@@ -7,11 +7,13 @@ import { getConfig, setConfig } from './config';
 import { connect } from './data';
 import { bridge } from './platform';
 import { QuickWindow } from './QuickWindow';
+import { guardFileDrops } from './paneDrop';
 import { installTheme } from './theme';
 import { setAppVisible } from '../../shared/visibility';
 import { TrayApp } from './TrayApp';
 
 installTheme();
+guardFileDrops();
 
 /** Polling pauses while the window is hidden or minimised (Electron reports that as document visibility). */
 const reportVisible = () => setAppVisible(document.visibilityState === 'visible');

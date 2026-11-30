@@ -59,10 +59,10 @@
 .ya-hrow.unread .t{color:var(--text);font-weight:500}
 /* Open chats as tabs under the header; the × shows on the open tab and on hover. */
 .ya-tabs{flex:none;display:flex;gap:2px;padding:6px 8px;border-bottom:1px solid var(--b1);overflow:hidden}
-.ya-tab{position:relative;min-width:64px;flex:0 1 auto;max-width:180px;display:flex;align-items:center;border-radius:7px;color:var(--text-3)}
+.ya-tab{position:relative;min-width:64px;flex:0 1 auto;max-width:180px;display:flex;align-items:center;border-radius:7px;color:var(--text-3);background:var(--section)}
 .ya-tab .go{min-width:0;flex:1;display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:7px;font:500 12.5px var(--sans);color:inherit;text-align:left}
 .ya-tab .t{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ya-tab:hover{background:var(--section);color:var(--text-2)}
+.ya-tab:hover{background:var(--tab-h);color:var(--text-2)}
 .ya-tab.on{background:var(--sec);color:var(--text)}
 .ya-tab.unread{color:var(--text-2)}
 .ya-tab .x{flex:none;display:none;place-items:center;width:18px;height:18px;margin:0 4px 0 -4px;border-radius:5px;color:var(--text-3)}

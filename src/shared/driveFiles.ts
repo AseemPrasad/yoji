@@ -9,10 +9,10 @@
 import { driveRef } from './ask';
 import type { CaptainAttachment, CaptainMessage } from './captains';
 import { CAPY_WEB } from './config';
-import type { Block, Inline } from './markdown';
+import { parseMarkdown, type Block, type Inline } from './markdown';
 
-/** A drive file the chat knows of: where it lives in Capy Drive, and its copy on a message when a Captain delivered it. */
-export interface DriveFile { name: string; location?: string; path?: string; fileId?: string; mediaType?: string }
+/** A drive file the chat knows of: where it lives in Capy Drive, and its copy on a message when a Captain delivered it. A folder's path ends in a slash. */
+export interface DriveFile { name: string; location?: string; path?: string; fileId?: string; mediaType?: string; folder?: true }
 
 const decode = (s: string): string => {
   try {
@@ -22,14 +22,27 @@ const decode = (s: string): string => {
   }
 };
 
+/** How Capy names a drive location (`user-juniper`, `captain-halcyon`, `project-orbit`). */
+const LOCATION = /^[a-z][a-z\d-]*$/i;
+
 /** A drive file from a `drive://<location>/<path>` link or its `~/.capy/drive/<location>/<path>` path, or null. */
 export function driveLink(url: string): DriveFile | null {
   const bare = url.trim().split(/[?#]/)[0]!, ref = bare.endsWith('/') ? null : driveRef(bare);
   if (!ref) return null;
   const location = decode(ref.location), path = ref.path.split('/').map(decode).join('/');
-  if (path.split('/').includes('..') || path.endsWith('/')) return null;
+  if (!LOCATION.test(location) || path.split('/').some((s) => s === '..' || s === '.' || s === '') || path.includes('\\')) return null;
   return { name: path.split('/').pop()!, location, path };
 }
+
+/** A drive folder from a link or path that ends in a slash (`drive://user-juniper/renders/launch/`), or null. Its path keeps the slash. */
+export function driveFolder(url: string): DriveFile | null {
+  const bare = url.trim().split(/[?#]/)[0]!;
+  const f = /[^/]\/$/.test(bare) ? driveLink(bare.slice(0, -1)) : null;
+  return f && { ...f, path: `${f.path}/`, folder: true };
+}
+
+/** A drive file or folder a link points at, or null for anything else. */
+export const driveTarget = (url: string): DriveFile | null => driveLink(url) ?? driveFolder(url);
 
 const LINK = /\]\((drive:\/\/[^)\s]+)\)|(drive:\/\/[^\s)\]>`'"]+)|((?:~|\/home\/[^/\s]+|\/Users\/[^/\s]+)\/\.capy\/drive\/[^\s)\]>`'"]+)/g;
 /** The drive files a message's text links or writes out in full, in order and once each. */
@@ -111,18 +124,49 @@ export function find(f: DriveFile, scope: DriveScope): DriveFile {
   return hit ? { ...f, ...hit } : f;
 }
 
+/** Whether a drive file plays in place in the text: an MP4 or MOV the chat has Capy's copy of. */
+export const playsInline = (f: DriveFile): boolean => !!f.fileId && !f.folder && (/^video\/(mp4|quicktime|x-m4v)$/.test(f.mediaType ?? '') || /\.(mp4|mov|m4v)$/i.test(f.name));
+
+/** The videos a message's text plays in place (playsInline), so its file row can leave them out. Text that names no video isn't read. */
+export function inlineVideos(m: Pick<CaptainMessage, 'text' | 'files' | 'mine'>, chat: DriveFile[]): DriveFile[] {
+  const out: DriveFile[] = [];
+  if (!/\.(mp4|mov|m4v)\b/i.test(m.text)) return out;
+  const parts = (list: Inline[]) => list.forEach((p) => p.kind === 'file' && playsInline(p.file) && out.push(p.file));
+  const walk = (list: Block[]): void =>
+    list.forEach((b) => (b.kind === 'p' || b.kind === 'h' ? parts(b.parts) : b.kind === 'ul' || b.kind === 'ol' ? b.items.forEach(parts) : b.kind === 'table' ? [...b.head, ...b.rows.flat()].forEach(parts) : b.kind === 'quote' ? walk(b.blocks) : undefined));
+  walk(withDriveFiles(parseMarkdown(m.text), messageScope(m, chat)));
+  return out;
+}
+
 const fileInline = (text: string, file: DriveFile): Inline => ({ kind: 'file', text: text || file.name, file });
 
-/** Inline runs with drive links, drive pictures and inline code that names a drive file turned into files. */
+const BARE = /(?<![\w/:])drive:\/\/[^\s)\]>`'"<]+/g;
+/** A plain text run with its bare `drive://` links turned into files and folders (trailing punctuation stays text). */
+function bareLinks(text: string, scope: DriveScope): Inline[] {
+  const out: Inline[] = [];
+  let at = 0;
+  for (const m of text.matchAll(BARE)) {
+    const url = m[0].replace(/[.,;:!?]+$/, ''), f = driveTarget(url);
+    if (!f) continue;
+    if (m.index > at) out.push({ kind: 'text', text: text.slice(at, m.index) });
+    out.push(fileInline(url, find(f, scope)));
+    at = m.index + url.length;
+  }
+  if (at < text.length) out.push({ kind: 'text', text: text.slice(at) });
+  return out;
+}
+
+/** Inline runs with drive links (to files and folders), bare drive:// links, drive pictures and inline code that names a drive file turned into files. */
 export function inlineDriveFiles(list: Inline[], scope: DriveScope): Inline[] {
-  return list.map((p) => {
+  return list.flatMap((p): Inline[] => {
+    if (p.kind === 'text') return p.text.includes('drive://') ? bareLinks(p.text, scope) : [p];
     if (p.kind === 'link' || p.kind === 'image') {
-      const f = driveLink(p.url);
-      return f ? fileInline(p.text, find(f, scope)) : p;
+      const f = p.kind === 'link' ? driveTarget(p.url) : driveLink(p.url);
+      return [f ? fileInline(p.text, find(f, scope)) : p];
     }
-    if (p.kind !== 'code') return p;
+    if (p.kind !== 'code') return [p];
     const f = resolveDriveCode(p.text, scope);
-    return f ? fileInline(p.text, f) : p;
+    return [f ? fileInline(p.text, f) : p];
   });
 }
 

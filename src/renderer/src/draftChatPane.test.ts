@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentConnection } from '../../shared/agentAdapter';
 import type { AgentModelState, AgentModelStatus } from '../../shared/agentModels';
 import type { IntegrationsSource } from '../../shared/integrations';
-import { CANVAS_NAME } from '../../shared/canvasAgent';
+import { CANVAS, CANVAS_NAME } from '../../shared/canvasAgent';
 
 // Agents › Chats' + opens a plain model chat: the box with the model pill, which starts on Settings › Chats' default
 // and lists models only, never an agent. A chat that started names its model and has no pill. Captains' + opens a
@@ -33,11 +33,14 @@ vi.mock('../../shared/agentClient', async (original) => ({
   useAgentMessages: () => state.messages,
   agentModelOptions: async () => [],
 }));
+vi.mock('./brands', () => ({ brandLogo: (b: string) => `/brands/${b}.svg` }));
+vi.mock('./overlay', async (original) => ({ ...(await original<typeof import('./overlay')>()), agentLogo: '/private/assets/agent.png' }));
 vi.mock('./data', async (original) => ({ ...(await original<typeof import('./data')>()), useAgentConn: () => conn }));
 const conn = vi.hoisted(() => ({ client: { watchQuery: () => ({ localQueryResult: () => undefined, onUpdate: () => () => undefined }) } }));
 
 const { PlainChatPane } = await import('./PlainChat');
-const { DraftChatPane } = await import('./AgentsBeta');
+const { ChatFace, DraftChatPane } = await import('./AgentsBeta');
+const { MODEL_MARKS } = await import('../../shared/modelMarks');
 
 const plain = (id: string | null) => renderToStaticMarkup(createElement(PlainChatPane, { id }));
 
@@ -76,6 +79,28 @@ describe('Plain chat pane', () => {
     expect(html).toContain('A light rain jacket and layers.');
     expect(html).toContain('placeholder="Reply…"');
     expect(html).not.toContain('mpk-pill');
+  });
+
+  it("wears its model maker's mark in the header when a gateway runs it, and a neutral spark for an unknown model", () => {
+    state.status = { ...status, house: { id: 'gw', name: 'Gateway', model: 'anthropic/claude-opus-5.5' } };
+    const face = (html: string) => html.match(/<span class="ag-av agb-face model"[^>]*>(.*?)<\/span>/)![1]!;
+    const chat = (model: string) => (state.chats = [{ _id: 'p1', title: 'Packing list for Lisbon', updatedAt: 1, working: false, model: { provider: 'gw', model } }]);
+    for (const [model, brand] of [['openai/gpt-6.1-sol', 'openai-dark'], ['anthropic/claude-opus-5.5', 'claude-clay'], ['google/gemini-3.8-flash', 'gemini'], ['spacexai/grok-4.7', 'grok'], ['alibaba/qwen3.8-max', 'qwen-dark']]) {
+      chat(model);
+      expect(face(plain('p1')), model).toContain(`/brands/${brand}.svg`);
+    }
+    chat('mystery-model');
+    expect(face(plain('p1'))).toContain('lucide-sparkle');
+    expect(face(plain('p1'))).not.toMatch(/lucide-message-circle|pmark-letter/);
+  });
+
+  it("never draws the agent's logo on a plain chat, whatever its model", () => {
+    const companies = [...Object.keys(MODEL_MARKS), 'house', 'local', 'mcp', CANVAS, 'acme', null];
+    for (const company of companies) {
+      const html = renderToStaticMarkup(createElement(ChatFace, { source: 'model', company }));
+      expect(html, String(company)).not.toMatch(/agent\.png|agent-glyph/);
+    }
+    expect(renderToStaticMarkup(createElement(ChatFace, { source: CANVAS }))).toContain('/private/assets/agent.png');
   });
 });
 

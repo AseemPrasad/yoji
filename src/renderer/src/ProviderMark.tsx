@@ -1,5 +1,5 @@
 // The marks of the agents and model companies yoji shows. Settings › Agents, first run and the agent chat faces draw
-// Capy and the canvas agent; the model picker draws the company behind every model in Capy's catalog. The logos are
+// Capy and the canvas agent; the model picker and a plain chat's face draw the company behind its model (src/shared/modelMarks.ts). The logos are
 // their owners' marks from src/shared/brands (brands.ts), so every build, the open-source one included, shows them.
 import type { ReactElement } from 'react';
 import agentGlyph from './assets/agent-glyph.svg';
@@ -7,54 +7,35 @@ import { brandLogo, type Brand } from './brands';
 import { agentLogo } from './overlay';
 import './ProviderMark.css';
 import { CANVAS } from '../../shared/canvasAgent';
+import { MODEL_MARKS, type MarkOf } from '../../shared/modelMarks';
+
+export { MODEL_MARKS };
 
 export type MarkProvider = 'capy' | typeof CANVAS | 'anthropic' | 'openai';
 
-/**
- * How a mark is drawn: `mono` is a one-colour mark in the current text colour, so it follows the theme (and shows white
- * on a coloured tile); `light` and `dark` are two files the theme on <html> picks between; `color` keeps its own colours.
- */
-export type Mark = { mono: Brand } | { light: Brand; dark: Brand } | { color: Brand };
+/** How a brand's mark is drawn (src/shared/modelMarks.ts MarkOf). */
+export type Mark = MarkOf<Brand>;
 
 const MARKS: Record<Exclude<MarkProvider, typeof CANVAS>, Mark> = { capy: { light: 'capy-light', dark: 'capy-dark' }, anthropic: { mono: 'anthropic' }, openai: { mono: 'openai' } };
 
-/**
- * The model companies in Capy's catalog, by model id prefix (providerOf). Where a company's models carry their own
- * mark, that's the one shown: Gemini for Google, Grok for xAI, Kimi for Moonshot AI, Hunyuan for Tencent and LongCat
- * for Meituan. Thinking Machines publishes no vector mark, so it shows its initial like any company
- * not listed.
- */
-export const MODEL_MARKS: Record<string, Mark> = {
-  anthropic: MARKS.anthropic,
-  openai: MARKS.openai,
-  google: { color: 'gemini' },
-  xai: { mono: 'grok' },
-  moonshotai: { light: 'kimi-light', dark: 'kimi-dark' },
-  zai: { color: 'zai' },
-  deepseek: { color: 'deepseek' },
-  qwen: { light: 'qwen-light', dark: 'qwen-dark' },
-  minimax: { color: 'minimax' },
-  xiaomi: { color: 'xiaomi' },
-  tencent: { color: 'hunyuan' },
-  meituan: { color: 'longcat' },
-  meta: { color: 'meta' },
-  nvidia: { color: 'nvidia' },
-  mistral: { color: 'mistral' },
-  particle: { mono: 'particle' },
-};
-
 /** A brand's mark in a `size` square. */
 export function BrandMark({ mark, size }: { mark: Mark; size: number }): ReactElement {
+  const box = { width: size, height: size, ...(mark.scale ? { transform: `scale(${mark.scale})` } : {}) };
   if ('light' in mark)
     return (
-      <span className="pmark-pair" aria-hidden="true" style={{ width: size, height: size }}>
+      <span className="pmark-pair" aria-hidden="true" style={box}>
         <img className="lt" src={brandLogo(mark.light)} alt="" />
         <img className="dk" src={brandLogo(mark.dark)} alt="" />
       </span>
     );
-  if ('color' in mark) return <img className="pmark-color" src={brandLogo(mark.color)} width={size} height={size} alt="" aria-hidden="true" />;
+  if ('color' in mark)
+    return (
+      <span className="pmark-color" aria-hidden="true" style={box}>
+        <img src={brandLogo(mark.color)} alt="" />
+      </span>
+    );
   const mask = `url("${brandLogo(mark.mono)}") center / contain no-repeat`;
-  return <i aria-hidden="true" style={{ display: 'inline-block', flex: 'none', width: size, height: size, background: 'currentColor', mask, WebkitMask: mask }} />;
+  return <i aria-hidden="true" style={{ display: 'inline-block', flex: 'none', ...box, background: 'currentColor', mask, WebkitMask: mask }} />;
 }
 
 /** A provider's mark in a `size` square. The agent’s keeps its colours. */

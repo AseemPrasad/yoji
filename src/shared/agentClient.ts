@@ -6,6 +6,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import { api } from '../../convex/_generated/api';
 import type { Id } from '../../convex/_generated/dataModel';
 import type { AgentContext, ChangeLine } from './agent';
+import type { ReasoningMode } from './capyModels';
 import { readDraft } from './agents';
 import { todayKey } from './time';
 import { lang, t } from './i18n';
@@ -81,8 +82,9 @@ export function useAgentModel(conn: AgentConn | null): FunctionReturnType<typeof
 }
 /** Every model yoji Agent can pick, from each connected key's own list (calls each provider). */
 export const agentModelOptions = (c: AgentConn) => c.client.action(api.models.agentOptions, {});
-/** Picks the model new chats start on; null hands it back to the model in use. */
-export const agentModelSet = (c: AgentConn, pick: { provider: string; model: string } | null) => c.client.mutation(api.models.setAgentModel, { ...(pick ?? {}) });
+/** Picks the model new chats start on, and the effort new plain chats start at; null hands it back to the model in use. */
+export const agentModelSet = (c: AgentConn, pick: { provider: string; model: string; reasoning?: ReasoningMode } | null) =>
+  c.client.mutation(api.models.setAgentModel, pick ? { provider: pick.provider, model: pick.model, ...(pick.reasoning ? { reasoning: pick.reasoning } : {}) } : {});
 
 export type ToolSourcesStatus = FunctionReturnType<typeof api.toolSources.status>;
 export type ListedTool = FunctionReturnType<typeof api.toolSources.check>[number];
@@ -127,9 +129,14 @@ export function usePlainChats(conn: AgentConn | null): PlainChat[] | undefined {
   const store = useMemo(() => watch(conn, api.plainChats.list, {}), [conn]);
   return useSyncExternalStore(store.subscribe, store.get);
 }
-/** Asks a plain chat's model; no chatId starts a chat on `model`, or on Settings › Chats' default without one. */
-export const plainSend = (c: AgentConn, text: string, chatId: string | null, requestId: string, model?: ChatPick | null) =>
-  c.client.mutation(api.plainChats.send, { text, today: todayKey(), timezone: timezone(), requestId, ...(chatId ? { chatId } : {}), ...(model && !chatId ? { model } : {}) });
+/**
+ * Asks a plain chat's model at `reasoning`, the effort its composer shows (agentModels chatChoice); no chatId starts a
+ * chat on `model`, or on Settings › Chats' default without one. `files` are uploaded attachments (uploads.ts plainFiles).
+ */
+export const plainSend = (c: AgentConn, text: string, chatId: string | null, requestId: string, model?: ChatPick | null, reasoning?: ReasoningMode, files?: { storageId: string; name: string }[]) =>
+  c.client.mutation(api.plainChats.send, { text, today: todayKey(), timezone: timezone(), requestId, ...(chatId ? { chatId } : {}), ...(model && !chatId ? { model: { provider: model.provider, model: model.model } } : {}), ...(reasoning ? { reasoning } : {}), ...(files?.length ? { files: files.map((f) => ({ storageId: f.storageId as Id<'_storage'>, name: f.name })) } : {}) });
+/** Sets a started plain chat's effort from its composer. */
+export const plainReasoning = (c: AgentConn, chatId: string, reasoning: ReasoningMode) => c.client.mutation(api.plainChats.setReasoning, { chatId, reasoning });
 
 /** A model a picker chose, as the backend stores it: a connected provider's id, or the house model's, and the model on it. */
 export interface ChatPick { provider: string; model: string }

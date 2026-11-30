@@ -1,14 +1,14 @@
 // The agents panel's own pieces: quiet rows (an agent's face, name and time; a chat's adds its newest message), the
 // starter agent an empty workspace shows, a new chat, and the Captain dialog. Agents.tsx lays them out.
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { MessageCircle } from 'lucide-react';
+import { Sparkle } from 'lucide-react';
 import { agentBrief, INSTRUCTIONS_MAX, NAME_MAX, STARTER_AGENT } from '../../shared/agentsPanel';
 import { captainWord, waiting, type Captain } from '../../shared/captains';
 import { resolveModel, type ModelChoice } from '../../shared/capyModels';
 import type { IntegrationsSource } from '../../shared/integrations';
 import { newRequestId } from '../../shared/newChat';
 import type { AgentConnection } from '../../shared/agentAdapter';
-import { choiceOf, type AgentModelRef } from '../../shared/agentModels';
+import { choiceOf, refOf, type AgentModelRef } from '../../shared/agentModels';
 import { DraftRefused, sendDraft } from '../../shared/draftChat';
 import { AgentPaneHead } from './agentsUi';
 import { useAutoGrow } from './autoGrow';
@@ -17,7 +17,7 @@ import { I } from './icons';
 import { integrationError, listAge, useCapyModels, useModelDefaults } from './integrationsData';
 import { useAgentModels } from './AgentModelPicker';
 import { ModelPicker } from './ModelPicker';
-import { ProviderMark } from './ProviderMark';
+import { BrandMark, MODEL_MARKS, ProviderMark } from './ProviderMark';
 import { openSettings, toast } from './store';
 import { MicButton, useDictation, VoiceStrip } from './voice';
 import { AgentButton } from './AgentButton';
@@ -26,11 +26,16 @@ import './AgentsBeta.css';
 import { CANVAS } from '../../shared/canvasAgent';
 import { useT } from '../../shared/i18n/react';
 
-/** A chat's face: the mark of where it lives (the agent's logo, or Capy's mark on a quiet tile), wearing the chat's state badge. */
-export function ChatFace({ source, size = 28, badge }: { source: 'capy' | typeof CANVAS | 'model'; size?: number; badge?: ReactNode }): ReactElement {
+/**
+ * A chat's face: the mark of where it lives (the agent's logo, or Capy's mark on a quiet tile), wearing the chat's state
+ * badge. A plain chat shows its model maker's mark from the picker's table (chatMaker), or a neutral spark on the tile
+ * when nothing names the maker or the maker has no mark; never an agent's logo.
+ */
+export function ChatFace({ source, company, size = 28, badge }: { source: 'capy' | typeof CANVAS | 'model'; company?: string | null; size?: number; badge?: ReactNode }): ReactElement {
+  const mark = source === 'model' && company ? MODEL_MARKS[company] : undefined;
   return (
     <span className={`ag-av agb-face ${source}`} style={{ width: size, height: size }} aria-hidden="true">
-      {source === 'model' ? <MessageCircle size={Math.round(size * 0.55)} strokeWidth={1.75} /> : <ProviderMark provider={source} size={source === CANVAS ? size : Math.round(size * 0.58)} />}
+      {mark ? <BrandMark mark={mark} size={Math.round(size * 0.58)} /> : source === 'model' ? <Sparkle size={Math.round(size * 0.55)} strokeWidth={1.75} /> : <ProviderMark provider={source} size={source === CANVAS ? size : Math.round(size * 0.58)} />}
       {badge}
     </span>
   );
@@ -105,7 +110,7 @@ export function AgentRow({ c, on, tab, menu, now, onPick, onMenu, onPin, read }:
 }
 
 /** A chat, whichever backend it's on: its source's face with its state badge, its title (`sub` quietly after it) and its newest message. `needs` lights it like unread. */
-export function ChatRow({ id, title, sub, at, pinnedAt, unread, needs = false, source, badge, line, dim = false, on, tab, menu, now, onPick, onMenu, onPin, read }: RowBase & { id: string; title: string; sub?: string; at: number; pinnedAt?: number; unread: boolean; needs?: boolean; source: 'capy' | typeof CANVAS | 'model'; badge?: ReactNode; line?: string; dim?: boolean }): ReactElement {
+export function ChatRow({ id, title, sub, at, pinnedAt, unread, needs = false, source, company, badge, line, dim = false, on, tab, menu, now, onPick, onMenu, onPin, read }: RowBase & { id: string; title: string; sub?: string; at: number; pinnedAt?: number; unread: boolean; needs?: boolean; source: 'capy' | typeof CANVAS | 'model'; company?: string | null; badge?: ReactNode; line?: string; dim?: boolean }): ReactElement {
   const t = useT();
   return (
     <div
@@ -122,7 +127,7 @@ export function ChatRow({ id, title, sub, at, pinnedAt, unread, needs = false, s
       }}
     >
       <i className="ibx-dot" aria-label={unread ? t('agents.list.unread') : undefined} />
-      <ChatFace source={source} badge={badge} />
+      <ChatFace source={source} company={company} badge={badge} />
       <div className={line ? 'ibx-rt' : 'ibx-rt agb-one'}>
         <div className="ibx-l1">
           <span className="ibx-author">{title}</span>
@@ -208,14 +213,14 @@ export function ChatPicker({ caption, variant, model, inherit, onModel, disabled
       note={inherit === undefined ? m.note : null}
       onConnect={m.status && m.state !== undefined && !built ? () => openSettings('chats') : undefined}
       disabled={disabled || !m.conn}
-      onChange={(next) => onModel(next && built ? built.refs[next.modelId] ?? null : null)}
+      onChange={(next) => onModel(next && built ? refOf(built.refs, next) : null)}
     />
   );
 }
 
-/** The model new chats start on (Settings › Chats), as a pick; null while it follows the model in use or its key is gone. */
-export function defaultPick(state: { pick: { provider: string; model: string } | null; missing: boolean } | null | undefined): AgentModelRef | null {
-  return state?.pick && !state.missing ? { provider: state.pick.provider, model: state.pick.model } : null;
+/** The model new chats start on (Settings › Chats) and its effort, as a pick; null while it follows the model in use or its key is gone. */
+export function defaultPick(state: { pick: AgentModelRef | null; missing: boolean } | null | undefined): AgentModelRef | null {
+  return state?.pick && !state.missing ? { provider: state.pick.provider, model: state.pick.model, ...(state.pick.reasoning ? { reasoning: state.pick.reasoning } : {}) } : null;
 }
 
 /**

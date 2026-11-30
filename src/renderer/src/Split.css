@@ -56,7 +56,7 @@
 .split-chip span.muted{color:var(--text-3)}
 
 /* The tab strip: the tab shown beside the active one, a tab dragged over the view, and the strip as a pane's drop target. */
-.tabs-tab.paired{background:var(--section);color:var(--text-2)}
+.tabs-tab.paired{background:var(--tab-h);color:var(--text-2)}
 .tabs-tab.lifted.out{opacity:.45;transition:transform var(--dur-fast) var(--ease-standard),opacity var(--dur-fast) var(--ease-standard)}
 .split-pane{transition:opacity var(--dur-fast) var(--ease-standard)}
 .split-pane.lifting{opacity:.5}

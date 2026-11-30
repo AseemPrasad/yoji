@@ -36,6 +36,8 @@ export const COPY_BUDGET = 256 * 1024 * 1024;
 export const captainDraftKey = (id: string): string => `yoji.draft.capy:${id}`;
 /** A yoji Agent chat's draft; null is a new chat. */
 export const agentDraftKey = (chatId: string | null): string => `yoji.agent.${chatId ?? 'new'}`;
+/** A plain chat's draft (its attachments); null is a new chat. */
+export const plainDraftKey = (chatId: string | null): string => `yoji.plain.${chatId ?? 'new'}`;
 
 export const draftEmpty = (d: ChatDraft): boolean => !d.text.trim() && !d.ups.length && !d.files.length;
 

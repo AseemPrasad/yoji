@@ -12,4 +12,7 @@ export default {
   'chats.thinking': 'Denkt nach…',
   'chats.thinkingLabel': 'Denkt nach',
   'chats.defaultModel': 'Standard-Chatmodell',
+  'chats.files.limits': 'PNG-, JPEG-, GIF- oder WebP-Bilder bis 5 MB und PDFs bis 8 MB, {count} pro Nachricht',
+  'chats.files.limitsImages': 'PNG-, JPEG-, GIF- oder WebP-Bilder bis 5 MB, {count} pro Nachricht',
+  'chats.files.off': '{model} kann in diesem Chat keine Bilder oder Dateien lesen. Starte einen Chat mit einem Modell deines eigenen Anthropic- oder OpenAI-Schlüssels, um sie anzuhängen.',
 };

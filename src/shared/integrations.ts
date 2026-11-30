@@ -239,6 +239,7 @@ const refs = {
   toTask: makeFunctionReference<'mutation', { id: string }, { taskId: string }>('inbox:toTask'),
   reply: makeFunctionReference<'action', { id: string; text: string; mentions?: Mention[]; files?: { storageId: string; name: string }[]; requestId?: string; attachments?: { uploadId: string }[]; quick?: boolean } & LinkWindow, ThreadMessage[] | null>('inbox:reply'),
   uploadUrl: makeFunctionReference<'mutation', NoArgs, string>('inbox:uploadUrl'),
+  plainUpload: makeFunctionReference<'mutation', NoArgs, string>('plainChats:uploadUrl'),
   seeThread: makeFunctionReference<'mutation', { id: string; ts: string }, unknown>('inbox:seeThread'),
   react: makeFunctionReference<'action', { id: string; ts: string; name: string; on: boolean } & LinkWindow, ThreadMessage[]>('inbox:react'),
   editMessage: makeFunctionReference<'action', { id: string; message: string; text: string; mentions?: Mention[] } & LinkWindow, ThreadMessage[] | null>('inbox:editMessage'),
@@ -350,6 +351,8 @@ export interface IntegrationsSource {
   reply(id: string, text: string, mentions?: Mention[], files?: { storageId: string; name: string }[], requestId?: string, attachments?: { uploadId: string }[], quick?: boolean): Promise<ThreadMessage[] | null>;
   /** A one-time URL to POST a reply attachment to; the response's storageId goes in `reply`'s files. */
   uploadUrl(): Promise<string>;
+  /** A one-time URL to POST a plain chat's attachment to; the response's storageId goes with plainChats:send. */
+  plainUpload(): Promise<string>;
   /** Marks the Slack thread read up to `ts`. */
   seeThread(id: string, ts: string): Promise<unknown>;
   /** Adds (on) or removes your reaction on a Slack message of the item's conversation; returns the conversation. */
@@ -713,6 +716,7 @@ export function connectIntegrations(url: string, open: (url: string) => unknown)
       client.mutation(refs.toTask, { id }),
     reply: (id, text, mentions, files, requestId, attachments, quick) => linked((w) => client.action(refs.reply, { id, text, ...(mentions?.length ? { mentions } : {}), ...(files?.length ? { files } : {}), ...(requestId ? { requestId } : {}), ...(attachments?.length ? { attachments } : {}), ...(quick ? { quick } : {}), ...w })),
     uploadUrl: () => client.mutation(refs.uploadUrl, {}),
+    plainUpload: () => client.mutation(refs.plainUpload, {}),
     seeThread: (id, ts) => client.mutation(refs.seeThread, { id, ts }),
     react: (id, ts, name, on) => linked((w) => client.action(refs.react, { id, ts, name, on, ...w })),
     editMessage: (id, message, text, mentions) => linked((w) => client.action(refs.editMessage, { id, message, text, ...(mentions?.length ? { mentions } : {}), ...w })),

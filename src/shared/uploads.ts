@@ -1,14 +1,16 @@
 // Attachments in an agent chat's composer, like Capy's: each file uploads the moment it's attached, straight
 // from the device to the URL the backend grants (the agent's upload_create, or Capy's POST /files), so no
-// bytes pass through Convex. Send waits until every chip has its id, and the ids go with the message.
+// bytes pass through Convex. A plain chat's go to Convex storage instead (plainChats:uploadUrl), since its model gets
+// them with each request. Send waits until every chip has its id, and the ids go with the message.
 // The Mac app, the phone app and Convex share this file.
 import type { CanvasSend, CanvasSendFile, IntegrationsSource } from './integrations';
 import { attachType, type AttachType } from './newChat';
 import { CANVAS } from './canvasAgent';
+import { CHAT_FILES_MAX, chatAccept, chatFileRefusal } from './chatFiles';
 import { t } from './i18n';
 
-/** Where the files go: an agent chat (a reply or a new chat) or a Capy Captain. */
-export type UploadTarget = typeof CANVAS | 'capy';
+/** Where the files go: an agent chat (a reply or a new chat), a Capy Captain, or a plain chat with a model (src/shared/chatFiles.ts). */
+export type UploadTarget = typeof CANVAS | 'capy' | 'plain';
 
 /** At most this many files per message, on both backends. */
 export const UPLOAD_MAX = 10;
@@ -43,12 +45,14 @@ export function mediaTypeOf(f: { name: string; type?: string | null }): string {
 export const UPLOAD_ACCEPT: Record<UploadTarget, string> = {
   [CANVAS]: 'application/pdf,image/png,image/jpeg,image/webp,image/gif,image/avif,image/heic,image/heif,.heic,.heif,video/mp4,video/quicktime,.mov',
   capy: '',
+  plain: chatAccept(['image', 'pdf']),
 };
 
 /** What each target takes, said before you attach (the paperclip's tooltip, the attach menu) and again when a file is refused. */
 export const UPLOAD_LIMITS: Record<UploadTarget, string> = {
   get capy() { return t('agents.upload.capy', { count: UPLOAD_MAX }); },
   get [CANVAS]() { return t('agents.upload.canvas', { count: UPLOAD_MAX }); },
+  get plain() { return t('chats.files.limits', { count: UPLOAD_MAX }); },
 };
 
 /**
@@ -59,7 +63,7 @@ export const UPLOAD_LIMITS: Record<UploadTarget, string> = {
 export function convertsTo(target: UploadTarget | 'docs', f: { name: string; type?: string | null }): 'image/jpeg' | null {
   const type = mediaTypeOf(f);
   if (type === 'image/heic' || type === 'image/heif' || type === 'image/heic-sequence' || type === 'image/heif-sequence') return 'image/jpeg';
-  return target === 'capy' && type === 'image/avif' ? 'image/jpeg' : null;
+  return (target === 'capy' || target === 'plain') && type === 'image/avif' ? 'image/jpeg' : null;
 }
 /** A converted file's name: IMG_0412.HEIC becomes IMG_0412.jpg. */
 export const convertedName = (name: string): string => `${name.replace(/\.(heic|heif|avif)$/i, '') || 'photo'}.jpg`;
@@ -70,6 +74,10 @@ export const convertedName = (name: string): string => `${name.replace(/\.(heic|
  */
 export function uploadType(target: UploadTarget, f: { name: string; type?: string | null; size: number }): { type: string } | { error: string } {
   if (target === CANVAS) return attachType(f);
+  if (target === 'plain') {
+    const type = mediaTypeOf(f), why = chatFileRefusal(['image', 'pdf'], { name: f.name, type, size: f.size });
+    return why ? { error: why } : { type };
+  }
   if (f.size < 1) return { error: `${f.name} is empty.` };
   if (f.size > CAPY_FILE_MAX) return { error: `${f.name} is over the 250 MB limit for one file.` };
   return { type: mediaTypeOf(f) };
@@ -78,6 +86,7 @@ export function uploadType(target: UploadTarget, f: { name: string; type?: strin
 /** Why one more file of `bytes` can't join the chips, or null: the count, and Capy's 2 GB for one message's files. */
 export function uploadRoom(target: UploadTarget, list: readonly Pick<Upload, 'bytes'>[], f: { name: string; size: number }): string | null {
   if (list.length >= UPLOAD_MAX) return `Attach at most ${UPLOAD_MAX} files to one message.`;
+  if (target === 'plain' && list.reduce((n, u) => n + u.bytes, 0) + f.size > CHAT_FILES_MAX) return `${f.name} would take this message’s files past ${CHAT_FILES_MAX / MIB} MB. Send it in another message.`;
   if (target === 'capy' && list.reduce((n, u) => n + u.bytes, 0) + f.size > CAPY_MESSAGE_MAX) return `${f.name} would take this message’s files past 2 GB, the most Capy takes at once. Send it in another message.`;
   return null;
 }
@@ -121,10 +130,22 @@ export function uploadsBlock(list: readonly Upload[]): string | null {
 /** An agent message as yoji keeps it once sent: the text, and a line saying how many files went with it. */
 export const withFiles = (text: string, files: number): string => (files ? `${text}\n\n📎 ${files === 1 ? '1 attachment' : `${files} attachments`}` : text);
 
-export type UploadGrant = { ok: true; fileId: string; putUrl: string } | { ok: false; message: string };
+/** A PUT knows its file's id up front; a POST to Convex storage (a plain chat's) answers with it, which postedId reads. */
+export type UploadGrant = { ok: true; fileId: string; putUrl: string } | { ok: true; postUrl: string } | { ok: false; message: string };
 
-/** Reserves one file on the target's backend; the app then PUTs the bytes to putUrl itself. */
-export async function grantUpload(source: Pick<IntegrationsSource, 'chatUpload' | 'captainUpload'>, target: UploadTarget, u: Pick<Upload, 'id' | 'name' | 'type' | 'bytes'>): Promise<UploadGrant> {
+/** The file id in Convex storage's answer to an upload POST, or null when it has none. */
+export function postedId(body: string): string | null {
+  try {
+    const id = (JSON.parse(body) as { storageId?: unknown }).storageId;
+    return typeof id === 'string' && id ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reserves one file on the target's backend; the app then PUTs (or POSTs) the bytes to the URL itself. */
+export async function grantUpload(source: Pick<IntegrationsSource, 'chatUpload' | 'captainUpload' | 'plainUpload'>, target: UploadTarget, u: Pick<Upload, 'id' | 'name' | 'type' | 'bytes'>): Promise<UploadGrant> {
+  if (target === 'plain') return { ok: true, postUrl: await source.plainUpload() };
   if (target === 'capy') {
     const r = await source.captainUpload({ name: u.name, mediaType: u.type, sizeBytes: u.bytes });
     return { ok: true, fileId: r.fileId, putUrl: r.url };
@@ -133,6 +154,8 @@ export async function grantUpload(source: Pick<IntegrationsSource, 'chatUpload' 
   return r.ok ? { ok: true, fileId: r.uploadId, putUrl: r.putUrl } : { ok: false, message: r.failure.message };
 }
 
+/** A plain chat send's files, as plainChats:send takes them. */
+export const plainFiles = (list: readonly Upload[]): { storageId: string; name: string }[] => list.flatMap((u) => (u.fileId ? [{ storageId: u.fileId, name: u.name }] : []));
 /** A Captain send's files, as Capy's POST /threads/{id}/message takes them. */
 export const captainFiles = (list: readonly Upload[]): { fileId: string; name: string }[] => list.flatMap((u) => (u.fileId ? [{ fileId: u.fileId, name: u.name }] : []));
 /** An agent reply's files as the outbox keeps them: the upload ids chat_send takes, and what Edit needs to put the chips back. */

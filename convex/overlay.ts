@@ -4,6 +4,7 @@
 import values from '@private/convex';
 import type { McpAgentConfig } from './adapters/mcpClient';
 import type { ChatTurn, GenerateOptions, Generated } from './providers/models';
+import type { ReasoningMode } from '../src/shared/capyModels';
 import type { ActionCtx, QueryCtx } from './_generated/server';
 import type { Transcript } from './voice';
 import type { AgentCall, DocRef, ToolSpec } from '../src/shared/agent';
@@ -36,15 +37,22 @@ export interface DocsOverlay {
   run(token: string, call: AgentCall): Promise<{ text: string; docs: DocRef[]; step: string }>;
 }
 
+/** One of the house model's choices: its id (naming its company), its name, an older id a saved pick may hold, and the efforts it takes when known. */
+export interface HouseModel { id: string; label: string; alias?: string; efforts?: ReasoningMode[] }
+
 export interface ConvexOverlay {
   agent?: () => AgentOverlay;
   /**
    * The model that answers on the agent connection's token while no provider in Settings › Chats is active. `model` is the
    * one it uses unless a chat or the default chat model picked another of `models`; `generate` gets the pick as
    * `options.model`. Without `models`, `model` is the only one. A model's id names its company (anthropic/claude-sonnet-5.5)
-   * so the pickers draw its mark and Capy's name for it; `alias` is an older id a saved pick may still hold.
+   * so the pickers draw its mark and Capy's name for it; `alias` is an older id a saved pick may still hold. `efforts`
+   * are the reasoning efforts it takes, when fewer than Capy's catalog lists for a model; a model's own `efforts`, when
+   * it names them, are exactly the ones that model takes. `generate` gets the pick's as `options.effort`. `catalog`
+   * reads the models it serves right now (convex/models.ts keeps the last answer for a few minutes); `models` stands in
+   * until it first answers and whenever it can't.
    */
-  model?: { id: string; name: string; model: string; models?: { id: string; label: string; alias?: string }[]; generate(token: string, messages: ChatTurn[], options: GenerateOptions & { model?: string }): Promise<Generated | null> };
+  model?: { id: string; name: string; model: string; models?: HouseModel[]; efforts?: ReasoningMode[]; catalog?(token: string): Promise<HouseModel[]>; generate(token: string, messages: ChatTurn[], options: GenerateOptions & { model?: string }): Promise<Generated | null> };
   /** Voice input while no ElevenLabs key is connected (convex/voice.ts); null when it can't answer, so Gemini Flash is tried. */
   transcribe?: (ctx: ActionCtx, audio: ArrayBuffer, mimeType: string) => Promise<Transcript | null>;
   /** Whether transcribe can answer now, and the name Settings › Integrations shows for it. */

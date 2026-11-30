@@ -2,6 +2,7 @@
 // yoji Agent adds to every run: standing instructions and skills (convex/agentGuidance.ts).
 import { defineTable } from 'convex/server';
 import { v } from 'convex/values';
+import { reasoningMode } from './integrationsSchema';
 import { undoEntry } from './validators';
 
 export const changeLine = v.object({
@@ -101,6 +102,8 @@ export const agentTables = {
     model: v.optional(v.object({ provider: v.string(), kind: v.string(), model: v.string() })),
     /** A plain chat with a model in Agents › Chats (convex/plainChats.ts), with no tools; yoji Agent's own chats leave it out. */
     plain: v.optional(v.boolean()),
+    /** A plain chat's reasoning effort, from its composer or Settings › Chats' default; none runs at the provider's own. */
+    reasoning: v.optional(reasoningMode),
   }).index('by_updated', ['updatedAt']),
   agentMessages: defineTable({
     chatId: v.id('agentChats'),
@@ -127,6 +130,8 @@ export const agentTables = {
     applied: v.optional(agentApplied),
     /** On the user's message: the id the app sent it under, so a send it repeats (a relaunch, Retry) never makes a second turn. */
     requestId: v.optional(v.string()),
+    /** On your message in a plain chat: its images and PDFs, in Convex storage (src/shared/chatFiles.ts). */
+    files: v.optional(v.array(v.object({ storageId: v.id('_storage'), name: v.string(), type: v.string(), bytes: v.number() }))),
     createdAt: v.number(),
   }).index('by_chat', ['chatId']).index('by_request', ['requestId']),
   playbooks: defineTable(playbookFields).index('by_name', ['name']),

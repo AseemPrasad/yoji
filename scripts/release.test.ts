@@ -311,7 +311,7 @@ describe.skipIf(process.platform === 'win32')('release-mac.sh, the release keych
   });
 
   /** Runs open, sign, close, open and then ending, against a release keychain that starts locked, and what it left behind. */
-  function run(ending: string, { stored = PASSWORD as string | null, unlocked = false } = {}) {
+  function run(ending: string, { stored = PASSWORD as string | null, terminal = false } = {}) {
     const dir = mkdtempSync(join(realpathSync(tmpdir()), 'yoji-release-keychain-'));
     dirs.push(dir);
     const home = join(dir, 'home');
@@ -323,7 +323,7 @@ describe.skipIf(process.platform === 'win32')('release-mac.sh, the release keych
     writeFileSync(kc, '');
     writeFileSync(join(state, 'password'), PASSWORD);
     if (stored !== null) writeFileSync(join(state, 'unlock'), stored);
-    if (!unlocked) writeFileSync(join(state, 'locked'), '');
+    writeFileSync(join(state, 'locked'), '');
     writeFileSync(join(state, 'list'), `${login}\n/Library/Keychains/Shared.keychain\n`);
     const items = { YOJI_TEAM_ID: 'RELEASE123', YOJI_SIGN_IDENTITY: `Developer ID Application: Example Inc (RELEASE123)`, APPLE_API_KEY_ID: 'KEY1234567', APPLE_API_ISSUER: 'issuer-uuid', APPLE_API_KEY_P8: Buffer.from(P8).toString('base64') };
     for (const [name, value] of Object.entries(items)) writeFileSync(join(state, 'items', name), value);
@@ -349,6 +349,7 @@ case "$1" in
   list-keychains)
     if [ "$4" = -s ]; then shift 4; printf '%s\\n' "$@" > "$S/list"; else sed 's/.*/    "&"/' "$S/list"; fi ;;
   lock-keychain) touch "$S/locked" ;;
+  unlock-keychain) [ "$2" = ${JSON.stringify(kc)} ] && rm -f "$S/locked" || exit 51 ;;
   *) exit 2 ;;
 esac
 `,
@@ -356,6 +357,7 @@ esac
     chmodSync(join(bin, 'security'), 0o755);
     const script = `set -euo pipefail
 ${block}
+${terminal ? 'at_terminal() { true; }' : ''}
 echo "work $work"
 open_keychain
 read_secrets
@@ -423,20 +425,22 @@ echo "after: ${ending}"
     });
   }
 
-  it('stops with the unlock command when it is locked and no password is stored, sending nothing to security -i', () => {
+  it('stops at once with no terminal when no password is stored, asking the locked keychain nothing', () => {
     const r = run('close_keychain', { stored: null });
     expect(r.status).toBe(1);
-    expect(r.stderr).toBe('release-mac: the release keychain is locked. Unlock it at the Mac with security unlock-keychain ~/Library/Keychains/yoji-release.keychain-db, then run again.\n');
+    expect(r.stderr).toBe('release-mac: there is no yoji-release-unlock item, so the release keychain opens only with its password typed at a terminal. Run this at the Mac (docs/releasing.md, One-time setup).\n');
     expect(r.read('stdin.log')).toBe('');
+    expect(r.read('calls.log').split('\n').filter((l) => l.endsWith(r.kc) && !l.startsWith('lock-keychain'))).toEqual([]);
     expect(r.read('child.env')).toBe('');
     settled(r);
   });
 
-  it('keeps a keychain unlocked at the Mac open for the whole run when no password is stored, and locks it at the end', () => {
-    const r = run('true', { stored: null, unlocked: true });
+  it('asks for the password at a terminal when no password is stored, keeps the keychain open for the whole run, and locks it at the end', () => {
+    const r = run('true', { stored: null, terminal: true });
     expect(r.status).toBe(0);
     expect(r.stdout).toContain('between: unlocked\n');
     expect(r.read('stdin.log')).toBe('');
+    expect(r.read('calls.log').split('\n').filter((l) => l.startsWith('unlock-keychain'))).toEqual([`unlock-keychain ${r.kc}`]);
     expect(r.read('child.p8')).toBe(P8);
     settled(r);
   });
@@ -453,9 +457,43 @@ echo "after: ${ending}"
     expect(odd.read('stdin.log')).toBe('');
   });
 
+  it('never asks the release keychain anything before it is unlocked, so macOS never shows a prompt', () => {
+    expect(block).not.toContain('show-keychain-info');
+    expect(block).not.toMatch(/unlock-keychain -u|security unlock-keychain "\$kc" *<|lock-on-sleep/);
+  });
+
   it('runs the keychain steps on the bash every Mac ships, 3.2, without arrays that need 4', () => {
     expect(block).not.toMatch(/mapfile|readarray|declare -A|\$\{[a-z_]+,,\}|\$\{[a-z_]+\^\^\}/);
     expect(block).toContain('${others[@]+"${others[@]}"}');
+  });
+});
+
+describe('release-mac.sh --build, what build:mac packages with', () => {
+  const sh = readFileSync(join(import.meta.dirname, 'release-mac.sh'), 'utf8');
+  const build = sh.slice(sh.indexOf('if [ "$tag" = --build ]; then'), sh.indexOf('\nfi\n', sh.indexOf('if [ "$tag" = --build ]; then')));
+  const pkg = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'));
+
+  it('is what build:mac runs after building', () => {
+    expect(pkg.scripts['build:mac']).toBe('pnpm build && bash scripts/release-mac.sh --build');
+  });
+
+  it('opens the release keychain for codesign alone, only for a Developer ID no other keychain holds, and never for a release', () => {
+    expect(build).toContain('[ "${YOJI_RELEASE:-}" != 1 ] || fail');
+    expect(build).toContain('open_keychain codesign');
+    expect(build).toContain('! security find-identity -p codesigning | grep -qF');
+    expect(build).not.toMatch(/read_secrets|notary|signing\[@\]|security find-identity[^|]*\$kc/);
+    expect(build.split('\n').filter((l) => l.includes('electron-builder'))).toEqual([
+      '    env "${build_env[@]}" pnpm exec electron-builder --mac --arm64',
+      '    env "${build_env[@]}" pnpm exec electron-builder --mac --arm64',
+    ]);
+    expect(build).toMatch(/exit 0$/);
+    expect(sh.indexOf('if [ "$tag" = --build ]; then')).toBeLessThan(sh.indexOf('gh run download'));
+  });
+
+  it('writes no notary key when opened for codesign alone', () => {
+    const open = sh.slice(sh.indexOf('open_keychain() {'), sh.indexOf('\n}\n', sh.indexOf('open_keychain() {')));
+    expect(open.indexOf('[ "${1:-}" != codesign ] || return 0')).toBeGreaterThan(-1);
+    expect(open.indexOf('[ "${1:-}" != codesign ] || return 0')).toBeLessThan(open.indexOf('notary.p8'));
   });
 });
 

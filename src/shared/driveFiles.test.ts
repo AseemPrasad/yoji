@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMarkdown } from './markdown';
-import { chatDriveFiles, driveFileUrl, openDriveUrl, driveLink, inlineDriveFiles, linkedChips, linkedDriveFiles, messageScope, resolveDriveCode, withDriveFiles, type DriveFile } from './driveFiles';
+import { chatDriveFiles, driveFileUrl, driveFolder, driveTarget, openDriveUrl, driveLink, inlineDriveFiles, inlineVideos, linkedChips, linkedDriveFiles, messageScope, playsInline, resolveDriveCode, withDriveFiles, type DriveFile } from './driveFiles';
 
 const REPORT = "The PDF is ready: [x-viral-formats-report.pdf](drive://user-juniper/renders/launch/x-viral-formats-report.pdf). It's 26 pages, landscape and on brand.";
 const pdf: DriveFile = { name: 'x-viral-formats-report.pdf', location: 'user-juniper', path: 'renders/launch/x-viral-formats-report.pdf' };
@@ -21,6 +21,28 @@ describe('driveLink', () => {
     expect(driveLink('drive://user-juniper/a/%2E%2E/b.md')).toBeNull();
     expect(driveLink('https://example.com/a.pdf')).toBeNull();
     expect(driveLink('file_01ABC')).toBeNull();
+  });
+});
+
+describe('driveFolder', () => {
+  it('reads a link or path that ends in a slash as a folder, keeping the slash', () => {
+    const fan = { name: 'hero-fan', location: 'user-juniper', path: 'renders/hero-fan/', folder: true };
+    expect(driveFolder('drive://user-juniper/renders/hero-fan/')).toEqual(fan);
+    expect(driveFolder('~/.capy/drive/user-juniper/renders/hero-fan/')).toEqual(fan);
+    expect(driveFolder('drive://org-lumen/Press%20assets/')).toEqual({ name: 'Press assets', location: 'org-lumen', path: 'Press assets/', folder: true });
+  });
+  it('leaves files to driveLink, and driveTarget takes either', () => {
+    expect(driveFolder('drive://user-juniper/renders/launch/x-viral-formats-report.pdf')).toBeNull();
+    expect(driveTarget('drive://user-juniper/renders/launch/x-viral-formats-report.pdf')).toEqual(pdf);
+    expect(driveTarget('drive://user-juniper/renders/')).toMatchObject({ path: 'renders/', folder: true });
+  });
+  it('refuses malformed and foreign links', () => {
+    for (const url of ['drive://user-juniper/', 'drive://', 'drive:///renders/', 'drive://user-juniper//', 'drive://user-juniper/renders//', 'drive://user-juniper/../', 'drive://user-juniper/a/%2E%2E/', 'drive://user-juniper/./a/', 'drive://user%2Fjuniper/a/', 'drive://-x/a/', 'drive://us er/a/', 'drive:renders/a/', 'https://capy.ai/drive/', 'javascript://user-juniper/a/', 'file:///home/user/.capy/drive/user-juniper/a/', 'https://evil.example/drive://user-juniper/a/']) {
+      expect(driveTarget(url)).toBeNull();
+    }
+    expect(driveLink('drive://user-juniper/a%5Cb.md')).toBeNull();
+    expect(driveLink('drive://user-juniper/a//b.md')).toBeNull();
+    expect(driveLink('drive://9lives/a.md')).toBeNull();
   });
 });
 
@@ -88,6 +110,48 @@ describe('withDriveFiles', () => {
   });
 });
 
+describe('drive links in text', () => {
+  const FAN = 'Renders are in [renders/hero-fan/](drive://user-juniper/renders/hero-fan/) now.';
+  it("turns a Markdown link to a drive folder into a folder that opens (the dead chip it used to be)", () => {
+    const [p] = withDriveFiles(parseMarkdown(FAN), { own: [], chat: [] });
+    expect(p).toMatchObject({ kind: 'p', parts: [{ kind: 'text', text: 'Renders are in ' }, { kind: 'file', text: 'renders/hero-fan/', file: { name: 'hero-fan', location: 'user-juniper', path: 'renders/hero-fan/', folder: true } }, { kind: 'text', text: ' now.' }] });
+  });
+  it('turns bare drive:// links to files and folders into files, leaving trailing punctuation and other text', () => {
+    const [b] = parseMarkdown('See drive://user-juniper/renders/launch/x-viral-formats-report.pdf, and drive://user-juniper/renders/hero-fan/. Not drive://bad%2F/x or xdrive://user-juniper/a.md');
+    const parts = b?.kind === 'p' ? inlineDriveFiles(b.parts, { own: [], chat: [] }) : [];
+    expect(parts.map((p) => (p.kind === 'file' ? `file:${p.text}` : p.text))).toEqual(['See ', 'file:drive://user-juniper/renders/launch/x-viral-formats-report.pdf', ', and ', 'file:drive://user-juniper/renders/hero-fan/', '. Not drive://bad%2F/x or xdrive://user-juniper/a.md']);
+  });
+  it('leaves a malformed drive link a link, so it never opens anything', () => {
+    const [b] = parseMarkdown('[up](drive://user-juniper/../secrets/) and [web](https://capy.ai/drive)');
+    const parts = b?.kind === 'p' ? inlineDriveFiles(b.parts, { own: [], chat: [] }) : [];
+    expect(parts.map((p) => p.kind)).toEqual(['link', 'text', 'link']);
+  });
+  it("doesn't take a folder link as a picture", () => {
+    const [b] = parseMarkdown('![fan](drive://user-juniper/renders/hero-fan/)');
+    expect(b?.kind === 'p' ? inlineDriveFiles(b.parts, { own: [], chat: [] }).map((p) => p.kind) : []).toEqual(['image']);
+  });
+});
+
+describe('videos', () => {
+  const clip = { name: 'blade-fan.mp4', mediaType: 'video/mp4', fileId: 'f-clip', location: 'user-juniper', path: 'renders/hero-fan/blade-fan.mp4' };
+  const TEXT = 'The cut: [blade-fan.mp4](drive://user-juniper/renders/hero-fan/blade-fan.mp4)';
+  it('plays an MP4 or MOV in place only when the chat has its copy', () => {
+    expect(playsInline(clip)).toBe(true);
+    expect(playsInline({ name: 'take.mov', fileId: 'f-mov' })).toBe(true);
+    expect(playsInline({ name: 'take', mediaType: 'video/quicktime', fileId: 'f-mov' })).toBe(true);
+    expect(playsInline({ ...clip, fileId: undefined })).toBe(false);
+    expect(playsInline({ name: 'take.webm', fileId: 'f-webm' })).toBe(false);
+    expect(playsInline({ name: 'notes.pdf', fileId: 'f-pdf' })).toBe(false);
+    expect(playsInline({ name: 'clips.mp4', path: 'clips.mp4/', fileId: 'f', folder: true })).toBe(false);
+  });
+  it("finds the videos a message's text plays, from its own copy or the chat's", () => {
+    expect(inlineVideos({ mine: false, text: TEXT, files: [clip] }, [])).toEqual([expect.objectContaining({ fileId: 'f-clip' })]);
+    expect(inlineVideos({ mine: false, text: TEXT }, chatDriveFiles([{ mine: false, text: 'Here.', files: [clip] }]))).toEqual([expect.objectContaining({ fileId: 'f-clip' })]);
+    expect(inlineVideos({ mine: false, text: TEXT }, [])).toEqual([]);
+    expect(inlineVideos({ mine: false, text: 'No video here.', files: [clip] }, [])).toEqual([]);
+  });
+});
+
 describe('linkedChips', () => {
   it("adds the drive files a Captain message links but didn't deliver", () => {
     expect(linkedChips({ mine: false, text: REPORT }, [])).toEqual([{ ...pdf, mediaType: '' }]);
@@ -103,6 +167,11 @@ describe('driveFileUrl', () => {
     expect(driveFileUrl({ location: 'captain-halcyon', path: 'notes/plan.md' }, [{ id: 'jam_halcyon', name: 'Halcyon' }])).toBe('https://capy.ai/thread/jam_halcyon?pane=drive-file%3Anotes%2Fplan.md');
     expect(driveFileUrl({ location: 'captain-someone-else', path: 'a.md' }, [{ id: 'jam_x', name: 'Halcyon' }])).toBe('https://capy.ai/drive');
     expect(driveFileUrl({ location: 'project-orbit', path: 'a.md' })).toBe('https://capy.ai/drive');
+  });
+  it("opens a folder's listing on the same routes, its path ending in a slash as Capy's own links do", () => {
+    expect(driveFileUrl(driveFolder('drive://user-juniper/renders/hero-fan/')!)).toBe('https://capy.ai/drive/personal?file=renders%2Fhero-fan%2F');
+    expect(driveFileUrl({ location: 'captain-halcyon', path: 'renders/' }, [{ id: 'jam_halcyon', name: 'Halcyon' }])).toBe('https://capy.ai/thread/jam_halcyon?pane=drive-file%3Arenders%2F');
+    for (const f of [driveFolder('drive://org-lumen/a/')!, driveFolder('drive://captain-x/a/')!, pdf]) expect(new URL(driveFileUrl(f)).origin).toBe('https://capy.ai');
   });
   it("opens a project's shared and personal drives on that project's page once the project is known", () => {
     const projects = [{ id: 'proj_1', name: 'Orbit' }, { id: 'proj_2', name: 'Lumen Site' }];

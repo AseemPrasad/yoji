@@ -48,6 +48,7 @@ import './Inbox.css';
 import { keyCap } from './platform';
 import { laterLabel, laterOptions } from '../../shared/inboxLater';
 import { ViewTabs } from './ViewTabs';
+import { useDropInto } from './paneDrop';
 import { CANVAS, CANVAS_NAME } from '../../shared/canvasAgent';
 import { ChannelPicker, chipRuns, useChannelTags, withChannelChips } from './ChannelTags';
 
@@ -1571,6 +1572,7 @@ export function Reply({ item, source, thread = null, mine, edit, sends, restore,
     setFiles((cur) => [...cur, ...add.filter((f) => f !== big).map(localFile)]);
     box.current?.focus();
   };
+  useDropInto(edit ? null : attach);
   const shown = mine ?? myTexts(item, thread);
   const self = useIntegrations().connections.find((c) => c._id === item.connectionId)?.me;
   const q = query?.q.toLowerCase() ?? '';

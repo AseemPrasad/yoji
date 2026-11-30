@@ -133,15 +133,18 @@ describe('model adapters', () => {
     expect(calls[0].body).toEqual({ model: 'claude-sonnet-9', max_tokens: 100, system: 'S1\n\nS2', messages: [{ role: 'user', content: '(start)' }, { role: 'assistant', content: 'A0' }, { role: 'user', content: 'U1\n\nU2' }] });
   });
 
-  it('OpenAI: the Responses API, with an effort only for reasoning models', async () => {
+  it('OpenAI: the Responses API, with an effort only for reasoning models, and room to reason when one is picked', async () => {
     answer = () => json({ status: 'completed', output: [{ type: 'reasoning' }, { type: 'message', content: [{ type: 'output_text', text: '{"reply":' }, { type: 'output_text', text: ' "hi"}' }] }] });
     const msgs = [{ role: 'system' as const, content: 'S' }, { role: 'user' as const, content: 'U' }];
     expect(await generate({ kind: 'openai', apiKey: 'sk-o', model: 'gpt-5.2' }, msgs, { effort: 'medium' })).toEqual({ text: '{"reply": "hi"}', claude: false, finish: 'completed', cost: null });
     expect(calls[0].url).toBe('https://api.openai.com/v1/responses');
     expect(calls[0].headers.get('authorization')).toBe('Bearer sk-o');
-    expect(calls[0].body).toEqual({ model: 'gpt-5.2', instructions: 'S', input: [{ role: 'user', content: 'U' }], max_output_tokens: 4096, reasoning: { effort: 'medium' }, store: false });
+    expect(calls[0].body).toEqual({ model: 'gpt-5.2', instructions: 'S', input: [{ role: 'user', content: 'U' }], max_output_tokens: 16384, reasoning: { effort: 'medium' }, store: false });
     await generate({ kind: 'openai', apiKey: 'sk-o', model: 'gpt-4.1' }, msgs);
     expect(calls[1].body).not.toHaveProperty('reasoning');
+    expect(calls[1].body.max_output_tokens).toBe(4096);
+    await generate({ kind: 'openai', apiKey: 'sk-o', model: 'gpt-5.2' }, msgs);
+    expect(calls[2].body).toMatchObject({ max_output_tokens: 4096, reasoning: { effort: 'low' } });
   });
 
   it('OpenAI-compatible: chat completions at the base URL, Claude through OpenRouter counts as Claude', async () => {

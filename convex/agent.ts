@@ -164,10 +164,11 @@ export const messages = userQuery({
   handler: async (ctx, { chatId }) => {
     const id = ctx.db.normalizeId('agentChats', chatId);
     if (!id) return [];
-    return (await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', id)).collect()).map(({ cards, ...m }) => ({
+    return Promise.all((await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', id)).collect()).map(async ({ cards, files, ...m }) => ({
       ...m,
       cards: cards.map(({ undo, playbooks, links, calls, ...c }) => ({ ...c, undoable: !!(undo?.length || playbooks?.length || links?.length) })),
-    }));
+      ...(files ? { files: await Promise.all(files.map(async ({ storageId, ...f }) => ({ ...f, url: await ctx.storage.getUrl(storageId) }))) } : {}),
+    })));
   },
 });
 
@@ -400,7 +401,10 @@ export const deleteChat = userMutation({
   handler: async (ctx, { chatId }) => {
     const id = ctx.db.normalizeId('agentChats', chatId);
     if (!id) return null;
-    for (const m of await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', id)).collect()) await ctx.db.delete(m._id);
+    for (const m of await ctx.db.query('agentMessages').withIndex('by_chat', (q) => q.eq('chatId', id)).collect()) {
+      for (const f of m.files ?? []) await ctx.storage.delete(f.storageId);
+      await ctx.db.delete(m._id);
+    }
     await ctx.db.delete(id);
     return null;
   },

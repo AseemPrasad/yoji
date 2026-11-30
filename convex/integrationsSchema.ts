@@ -317,10 +317,13 @@ export const agentConnectionFields = {
  * One thread of any agent: a Capy Captain, a crew thread in flight under its Captain (`parentId`), and later an
  * MCP agent's chat. Mirrored from the old tables by agentTables.ts until the apps read it.
  */
+/** A reasoning effort as Capy names it (REASONING_MODES in src/shared/capyModels.ts). */
+export const reasoningMode = v.union(v.literal('none'), v.literal('instant'), v.literal('minimal'), v.literal('low'), v.literal('medium'), v.literal('high'), v.literal('xhigh'), v.literal('max'));
+
 /** A model pick in the shape Capy's API takes (ModelSelection; src/shared/capyModels.ts). */
 export const modelChoice = v.object({
   modelId: v.string(),
-  reasoningMode: v.optional(v.union(v.literal('none'), v.literal('instant'), v.literal('minimal'), v.literal('low'), v.literal('medium'), v.literal('high'), v.literal('xhigh'), v.literal('max'))),
+  reasoningMode: v.optional(reasoningMode),
   modes: v.optional(v.object({ fast: v.optional(v.boolean()), pro: v.optional(v.boolean()), ultrafast: v.optional(v.boolean()) })),
 });
 

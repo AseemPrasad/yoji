@@ -126,8 +126,8 @@ export const modelFamily = (id: string): string => {
 };
 
 /** The version numbers in an id, in order; runs of three or more digits (dates such as 1017, sizes) aren't versions. */
-const versionOf = (id: string): number[] => (id.match(/\d+/g) ?? []).filter((d) => d.length < 3).map(Number);
-const newer = (a: number[], b: number[]): number => {
+export const versionOf = (id: string): number[] => (id.match(/\d+/g) ?? []).filter((d) => d.length < 3).map(Number);
+export const newer = (a: number[], b: number[]): number => {
   for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) - (b[i] ?? 0);
   return 0;
 };

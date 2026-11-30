@@ -12,4 +12,7 @@ export default {
   'chats.thinking': '考え中…',
   'chats.thinkingLabel': '考え中',
   'chats.defaultModel': 'デフォルトのチャットモデル',
+  'chats.files.limits': 'PNG・JPEG・GIF・WebP 画像は 5 MB まで、PDF は 8 MB まで、1 メッセージにつき {count} 件',
+  'chats.files.limitsImages': 'PNG・JPEG・GIF・WebP 画像は 5 MB まで、1 メッセージにつき {count} 件',
+  'chats.files.off': '{model} はこのチャットで画像やファイルを読めません。添付するには、ご自身の Anthropic または OpenAI のキーのモデルでチャットを始めてください。',
 };

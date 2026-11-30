@@ -23,7 +23,8 @@ import { openFile, pdfThumb, SentFileChip } from './attachFiles';
 import { bridge } from './platform';
 import { Downloadable } from './download';
 import { originalLink } from '../../shared/downloads';
-import { dragsFiles, keepPreview, UploadChips, useUploads, type Uploads } from './uploads';
+import { keepPreview, UploadChips, useUploads, type Uploads } from './uploads';
+import { DropPane, useDropInto } from './paneDrop';
 import { captainDraftKey, useDraft, useDraftFocus } from '../../shared/drafts';
 import { drafts, draftSync, useKeepCaret } from './drafts';
 import { cardDraftKey, focusedCard, useHeldCards, writingIn } from './cardDrafts';
@@ -31,7 +32,7 @@ import { SendLine } from './SendLine';
 import { ModelPicker, useChatModel } from './ModelPicker';
 import { resolveModel, type ModelChoice } from '../../shared/capyModels';
 import { fileKind, fileLabel, fileLink, isMedia, lightboxPages, pictureLink, rememberPreviews, showsThumb, withPreviews, type SentFile } from '../../shared/captainMedia';
-import { chatDriveFiles, linkedChips, messageScope, openDriveUrl, type DriveFile } from '../../shared/driveFiles';
+import { chatDriveFiles, inlineVideos, linkedChips, messageScope, openDriveUrl, type DriveFile } from '../../shared/driveFiles';
 import { Folded } from './Folded';
 import { ChannelPicker, ChipField, useChannelTags, withChannelChips, type ChannelTags } from './ChannelTags';
 import { Markdown, type MarkdownDrive } from './Markdown';
@@ -281,12 +282,16 @@ const driveOf = (m: CaptainMessage, media: NoteMedia): MarkdownDrive => {
   const drive = {
     scope: messageScope(m, media.drive ?? []),
     open: (f: DriveFile) => void openSent(media.source, media.captainId, [{ ...f, mediaType: f.mediaType ?? '' }], 0, media.onShow, media.captains),
+    play: (f: DriveFile) => fileLink(media.source, media.captainId, f.fileId!),
   };
   drives.set(m, { media, drive });
   return drive;
 };
-/** A message's files with the Drive files its text links but didn't deliver. */
-const filesOf = (m: CaptainMessage, media: NoteMedia): SentFile[] => [...(m.files ?? []), ...linkedChips(m, media.drive ?? [])];
+/** A message's files with the Drive files its text links but didn't deliver, less the videos its text already plays. */
+const filesOf = (m: CaptainMessage, media: NoteMedia): SentFile[] => {
+  const playing = inlineVideos(m, media.drive ?? []);
+  return [...(m.files ?? []), ...linkedChips(m, media.drive ?? [])].filter((f) => !f.fileId || !playing.some((v) => v.fileId === f.fileId));
+};
 
 function AgentNote({ m, to, media, onToggle, seek }: { m: CaptainMessage; to: AgentFace; media: NoteMedia; onToggle?: () => void; seek?: string | null }): ReactElement {
   const t = useT();
@@ -861,17 +866,9 @@ function CaptainComposer({ id, draftKey, box, ups, block, models, send, tagsRef 
   useImperativeHandle(tagsRef, () => tags);
   const dictation = useDictation(box, text, setText), listening = dictation.voice.state.phase !== 'idle' && dictation.voice.state.phase !== 'error';
   useEffect(() => dictation.voice.discard(), [id]);
+  useDropInto((files) => (ups.add(files), box.current?.focus()));
   return (
-    <div
-      className="ibx-reply cap-reply cap-reply-beta"
-      onDragOver={(e) => dragsFiles(e) && e.preventDefault()}
-      onDrop={(e) => {
-        if (!e.dataTransfer.files.length) return;
-        e.preventDefault();
-        ups.add(e.dataTransfer.files);
-        box.current?.focus();
-      }}
-    >
+    <div className="ibx-reply cap-reply cap-reply-beta">
       <div className="ibx-reply-main">
         <UploadChips up={ups} />
         <ChannelPicker tags={tags} />
@@ -1112,7 +1109,7 @@ export function CaptainPane({ id, fallback, source, onChanged, via, thread = fal
   const capId = c?.id, capName = c?.name;
   const media = useMemo((): NoteMedia => ({ source, captainId: id, onShow: setShownMedia, captains: capId === undefined || capName === undefined ? [] : [{ id: capId, name: capName }], drive }), [source, id, capId, capName, drive]);
   return (
-    <article className="ibx-pane ag-pane" aria-label={c?.name ?? 'Captain'}>
+    <DropPane className="ibx-pane ag-pane" label={c?.name ?? 'Captain'}>
       <AgentPaneHead face={c ? <CaptainFace c={c} size={20} /> : null} title={c?.name ?? 'Captain'} via={via}>
         {c ? <span className="cap-status">{c.crewCount ? t('agents.captain.withCrew', { status: CAPTAIN_STATUS[c.status], count: c.crewCount }) : CAPTAIN_STATUS[c.status]}</span> : null}
         {extra}
@@ -1189,6 +1186,6 @@ export function CaptainPane({ id, fallback, source, onChanged, via, thread = fal
       <AgentButton />
       {shownMedia ? <Lightbox images={shownMedia.images} start={shownMedia.start} onClose={() => setShownMedia(null)} /> : null}
       {crewMenu ? <Menu x={crewMenu.x} y={crewMenu.y} sections={[[{ label: t('agents.captain.markAnswered'), icon: I.check, keys: ['A'], run: () => void markCrew(crewMenu.id) }, { label: t('agents.captain.openInCapy'), icon: externalIcon, keys: ['O'], run: () => openExternal(captainUrl(crewMenu.id)) }]]} onClose={() => setCrewMenu(null)} /> : null}
-    </article>
+    </DropPane>
   );
 }

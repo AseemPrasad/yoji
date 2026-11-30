@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, 
 import { copiesToKeep, draftFileIds, useDraft, type DraftFile } from '../../shared/drafts';
 import { newRequestId } from '../../shared/newChat';
 import type { LocalMedia } from '../../shared/outbox';
-import { fileLabel, fileSize, grantUpload, mediaTypeOf, uploadRoom, uploadType, type Upload, type UploadTarget } from '../../shared/uploads';
+import { fileLabel, fileSize, grantUpload, mediaTypeOf, postedId, uploadRoom, uploadType, type Upload, type UploadTarget } from '../../shared/uploads';
 import { FileTile, openFile, pdfThumb, readyFile } from './attachFiles';
 import { drafts } from './drafts';
 import { I } from './icons';
@@ -127,6 +127,22 @@ function forget(id: string): void {
   previews.delete(id);
 }
 
+/** A plain chat's uploads to Convex storage, a POST from this window, so Remove can stop one. */
+const posts = new Map<string, XMLHttpRequest>();
+function postFile(url: string, file: Blob, id: string, onProgress: (sent: number, total: number) => void): Promise<{ ok: boolean; status: number; fileId: string | null }> {
+  return new Promise((resolve) => {
+    const x = new XMLHttpRequest();
+    posts.set(id, x);
+    x.open('POST', url);
+    x.setRequestHeader('Content-Type', file.type);
+    x.upload.onprogress = (e) => onProgress(e.loaded, e.total);
+    x.onload = () => resolve({ ok: x.status >= 200 && x.status < 300, status: x.status, fileId: postedId(x.responseText) });
+    x.onerror = x.onabort = () => resolve({ ok: false, status: 0, fileId: null });
+    x.onloadend = () => posts.delete(id);
+    x.send(file);
+  });
+}
+
 const pasteName = (type: string) => `pasted-${Date.now()}.${type.split('/')[1]?.replace('quicktime', 'mov').replace('jpeg', 'jpg') ?? 'png'}`;
 
 /** Uploads one chip of the draft under key; it carries on after the composer is gone, and stops once the chip is. */
@@ -140,10 +156,11 @@ async function start(key: string, target: UploadTarget, source: IntegrationsSour
     const grant = await grantUpload(source, target, u);
     if (!drafts.hasUpload(key, u.id)) return;
     if (!grant.ok) return patch({ error: grant.message });
-    const put = await bridge.putFile(grant.putUrl, u.type, await file.arrayBuffer(), u.id, (sent, total) => patch({ progress: total ? Math.min(0.99, sent / total) : 0 }));
+    const progress = (sent: number, total: number) => patch({ progress: total ? Math.min(0.99, sent / total) : 0 });
+    const put = 'postUrl' in grant ? await postFile(grant.postUrl, new Blob([file], { type: u.type }), u.id, progress) : { ...(await bridge.putFile(grant.putUrl, u.type, await file.arrayBuffer(), u.id, progress)), fileId: grant.fileId };
     if (!drafts.hasUpload(key, u.id)) return;
-    if (!put.ok) return patch({ error: put.status ? `${u.name} didn’t upload (HTTP ${put.status}).` : `${u.name} didn’t upload. Check your connection and retry.` });
-    patch({ fileId: grant.fileId, progress: 1, uploadedAt: Date.now() });
+    if (!put.ok || !put.fileId) return patch({ error: put.status ? `${u.name} didn’t upload (HTTP ${put.status}).` : `${u.name} didn’t upload. Check your connection and retry.` });
+    patch({ fileId: put.fileId, progress: 1, uploadedAt: Date.now() });
   } catch (e) {
     if (drafts.hasUpload(key, u.id)) patch({ error: integrationError(e) });
   } finally {
@@ -194,6 +211,7 @@ export function useUploads(target: UploadTarget, source: IntegrationsSource | nu
     },
     remove: (id) => {
       bridge.cancelPut(id);
+      posts.get(id)?.abort();
       drafts.set(key, 'ups', (l) => l.filter((u) => u.id !== id));
       forget(id);
     },

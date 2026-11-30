@@ -38,6 +38,8 @@ export function stepRow(text: string, key = text): StepRow {
   if (said === 'Read the Inbox, nothing matched') return { key, icon: 'inbox', verb: t('agents.panel.step.readInbox'), detail: t('agents.panel.step.nothingMatched'), empty: true };
   if ((m = /^Found (.+)$/.exec(said))) return { key, icon: 'search', verb: t('agents.panel.step.found'), detail: m[1]! };
   if ((m = /^Searched the docs for (.+)$/.exec(said))) return { key, icon: 'doc', verb: t('agents.panel.step.searchedDocsFor'), detail: m[1]! };
+  if ((m = /^Searched the web for (.+)$/.exec(said))) return { key, icon: 'search', verb: t('agents.panel.step.searchedWebFor'), detail: m[1]! };
+  if ((m = /^Couldn’t read (.+)$/.exec(said))) return { key, icon: 'read', verb: t('agents.panel.step.couldntRead'), detail: m[1]!, empty: true };
   if ((m = /^Read (\d+) Inbox items?$/.exec(said))) return { key, icon: 'inbox', verb: t('agents.panel.step.readInbox'), detail: t('agents.panel.step.items', { count: Number(m[1]) }) };
   if ((m = /^Read (.+?)’s (message|Asana task)$/.exec(said))) return { key, icon: 'inbox', verb: t('agents.panel.step.readOf', { name: m[1]! }), detail: t(m[2] === 'message' ? 'agents.panel.step.message' : 'agents.panel.step.asanaTask') };
   if ((m = /^Read (.+)$/.exec(said))) return { key, icon: /^(skills|identity|trail)\/|\.md$/.test(m[1]!) ? 'doc' : 'read', verb: t('agents.panel.step.read'), detail: m[1]! };

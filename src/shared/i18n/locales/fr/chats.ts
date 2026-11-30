@@ -15,4 +15,9 @@ export default {
   'chats.files.limits': 'Images PNG, JPEG, GIF ou WebP jusqu’à 5 Mo et PDF jusqu’à 8 Mo, {count} par message',
   'chats.files.limitsImages': 'Images PNG, JPEG, GIF ou WebP jusqu’à 5 Mo, {count} par message',
   'chats.files.off': '{model} ne peut pas lire d’images ni de fichiers dans cette discussion. Lancez une discussion avec un modèle de votre propre clé Anthropic ou OpenAI pour en joindre.',
+  'chats.web.noKey': 'Les discussions ne peuvent pas encore chercher sur le web. Ajoutez une clé Firecrawl dans Réglages › Chats pour l’activer.',
+  'chats.web.noKeyPhone': 'Les discussions ne peuvent pas encore chercher sur le web. Ajoutez une clé Firecrawl dans Réglages › Chats sur le Mac pour l’activer.',
+  'chats.web.off': 'La recherche web est désactivée pour les discussions. Activez-la dans Réglages › Chats.',
+  'chats.web.on': 'Cette discussion cherche sur le web quand une question demande une info récente, et cite les pages utilisées.',
+  'chats.web.unavailable': 'Les discussions ne peuvent pas encore chercher sur le web : votre espace de travail fournit la recherche web mais ne répond pas encore. yoji réessaie dans l’heure.',
 };

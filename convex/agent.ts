@@ -30,6 +30,7 @@ import { agentSources, openServer, type AgentSources } from './toolSources';
 import { capyAdapter, capyConn, capyConnected } from './adapters/capy';
 import { CANVAS } from '../src/shared/canvasAgent';
 import { makePick } from './models';
+import { withoutToolCalls } from '../src/shared/toolCallText';
 
 /** A model the composer picked: a connected provider's id, or the house model's, and the model on it. */
 const chatModel = v.object({ provider: v.string(), model: v.string() });
@@ -497,12 +498,17 @@ export const commit = internalMutation({
   },
 });
 
+/**
+ * Ends a reply, yoji Agent's or a plain chat's, on every route. Tool-call markup a model wrote as text never lands in it
+ * (shared/toolCallText.ts); a reply that was only markup says it got no answer instead.
+ */
 export const finish = internalMutation({
   args: { messageId: v.id('agentMessages'), text: v.string(), status: v.union(v.literal('done'), v.literal('error')), choices: v.optional(v.array(v.string())), sources: v.optional(v.array(sourceLink)), applied: v.optional(agentApplied) },
   handler: async (ctx, { messageId, ...rest }) => {
     const m = await ctx.db.get(messageId);
     if (!m || m.status !== 'working') return null;
-    await ctx.db.patch(messageId, { ...rest, doneAt: Date.now() });
+    const text = withoutToolCalls(rest.text), empty = !text && !!rest.text.trim();
+    await ctx.db.patch(messageId, { ...rest, ...(empty ? { text: 'I didn’t get an answer back. Try again?', status: 'error' as const } : { text }), doneAt: Date.now() });
     await ctx.db.patch(m.chatId, { updatedAt: Date.now() });
     return null;
   },
@@ -727,13 +733,14 @@ export const run = internalAction({
         if (!(await ctx.runQuery(internal.agent.live, { messageId }))) return;
         const r = await generate(ctx, [...msgs], {}, { chat: t.reply.chatId });
         if (!r) return void (await end('yoji Agent needs a model. Connect one in Settings › Chats, then ask again.', 'error'));
-        const text = r.text ?? '', step = parseStep(text);
+        const text = r.text ?? '', step = parseStep(text, (name) => !!specOf(name));
         if (!step) {
           if (retried || !text.trim()) return void (await end(text.trim() || 'I didn’t get an answer back. Try again?', text.trim() ? 'done' : 'error'));
           retried = true;
           msgs.push({ role: 'assistant', content: text }, { role: 'user', content: 'That wasn’t one JSON object. Answer again with only the JSON object.' });
           continue;
         }
+        retried = false;
         msgs.push({ role: 'assistant', content: JSON.stringify(step) });
         if (!step.calls) return void (await end(step.reply!, 'done', step));
         const batch = step.calls.slice(0, MAX_CALLS - calls);

@@ -88,6 +88,7 @@ yoji reads these from the Convex deployment's environment (`npx convex env set`,
 | `SLACK_PKCE` | `1` adds PKCE to Slack sign-ins. Set it only after turning PKCE on in your Slack app, which Slack can't undo. Google and Asana sign-ins always use PKCE. | [slack.md](slack.md#pkce) |
 | `ASANA_CLIENT_ID`, `ASANA_CLIENT_SECRET` | Asana tasks and comments in the Inbox. | [asana.md](asana.md) |
 | `GEMINI_API_KEY` | Voice input through Gemini Flash while no ElevenLabs key is added in Settings → Integrations. A key from Google AI Studio. | [agents.md](agents.md#voice-input) |
+| `FIRECRAWL_API_KEY` | Web search in plain Chats while no Firecrawl key is added in Settings › Chats. A key from firecrawl.dev. | [agents.md](agents.md#web-search-in-chats) |
 | `CAPY_API_URL` | A Capy API other than `https://api.capy.ai/api/v1`. | [agents.md](agents.md) |
 | `GITHUB_TOKEN` | Lets ship cards in Captain chats see when their pull request lands in a private repository. A read-only token is enough: a fine-grained token with Contents and Pull requests set to Read on those repositories. Public repositories work without it. | [cards.md](cards.md) |
 | `YOJI_ENCRYPTION_KEY_PREVIOUS` | Only while rotating: the old encryption key, so tokens sealed under it still open until they are resealed. | [Rotate YOJI_ENCRYPTION_KEY](#rotate-yoji_encryption_key) |

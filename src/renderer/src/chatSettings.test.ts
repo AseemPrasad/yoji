@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentModelState, AgentModelStatus } from '../../shared/agentModels';
+import type { WebSearchStatus } from '../../shared/agentClient';
 
 // Settings › Chats replaced Settings › Models, in plain words: the default chat model, the providers you added, and a
 // way to add one. Nothing else: no background model, no server addresses. An old link to Models opens Chats.
@@ -20,6 +21,7 @@ vi.mock('react', async (original) => {
 const state = vi.hoisted(() => ({
   status: undefined as AgentModelStatus | undefined,
   agent: undefined as AgentModelState | undefined,
+  web: { firecrawl: null, env: false, enabled: true, on: false } as WebSearchStatus | undefined,
 }));
 vi.mock('../../shared/agentClient', async (original) => ({
   ...(await original<typeof import('../../shared/agentClient')>()),
@@ -27,6 +29,7 @@ vi.mock('../../shared/agentClient', async (original) => ({
   useAgentModel: () => state.agent,
   agentModelOptions: async () => [],
   useAgentGuidance: () => undefined,
+  useWebSearch: () => state.web,
 }));
 vi.mock('./data', async (original) => ({ ...(await original<typeof import('./data')>()), useAgentConn: () => ({ client: {} }) }));
 
@@ -47,6 +50,28 @@ const page = (settingsSection: 'general' | 'agent' | 'models' | 'chats'): string
 };
 
 describe('Settings › Chats', () => {
+  it('has a Web search card: where to add a Firecrawl key without one, and the switch once a key can serve it', () => {
+    state.status = status;
+    state.agent = { pick: null, missing: false };
+    state.web = { firecrawl: null, env: false, enabled: true, on: false };
+    let card = page('chats').split('aria-label="Web search"')[1]!;
+    expect(card).toContain('Chats search the web and read pages with Firecrawl when a question needs something recent');
+    expect(card).toContain('No Firecrawl key yet. Add one to let Chats search the web.');
+    expect(card).toContain('>Add Firecrawl key</button>');
+    expect(card).not.toContain('role="switch"');
+    state.web = { firecrawl: { connectedAt: Date.now() - 60_000 }, env: false, enabled: true, on: true };
+    card = page('chats').split('aria-label="Web search"')[1]!;
+    expect(card).toMatch(/role="switch"[^>]*aria-checked="true"|aria-checked="true"[^>]*role="switch"/);
+    expect(card).toContain('Your Firecrawl key, added');
+    expect(card).toContain('>Replace key</button>');
+    expect(card).not.toMatch(/[\u2013\u2014]/);
+    state.web = { firecrawl: null, env: true, enabled: false, on: false };
+    card = page('chats').split('aria-label="Web search"')[1]!;
+    expect(card).toContain('This deployment’s own Firecrawl key');
+    expect(card).toMatch(/aria-checked="false"/);
+    state.web = { firecrawl: null, env: false, enabled: true, on: false };
+  });
+
   it('has only the default chat model, the providers you added, and a way to add one', () => {
     state.status = { ...status, providers: [...status.providers, { _id: 'l1', kind: 'openaiCompatible', name: 'OpenAI-compatible', model: 'llama3.3', active: false, baseUrl: 'http://ollama.local:11434/v1' }] };
     state.agent = { pick: null, missing: false };
@@ -54,7 +79,7 @@ describe('Settings › Chats', () => {
     expect(html.split('aria-current="page">')[1]).toMatch(/^<svg[\s\S]*?<\/svg>Chats<\/button>/);
     expect(html).not.toContain('>Models</button>');
     const main = html.slice(html.indexOf('<h1>Chats</h1>'));
-    expect([...main.matchAll(/<b>([^<]*)<\/b>|<h2 class="st-h2">([^<]*)<\/h2>/g)].map((m) => m[1] ?? `## ${m[2]}`)).toEqual(['Default chat model', '## Providers', 'Anthropic', 'OpenAI', 'OpenAI-compatible', '## Add a provider', 'Provider', 'API key']);
+    expect([...main.matchAll(/<b>([^<]*)<\/b>|<h2 class="st-h2">([^<]*)<\/h2>/g)].map((m) => m[1] ?? `## ${m[2]}`)).toEqual(['Default chat model', '## Providers', 'Anthropic', 'OpenAI', 'OpenAI-compatible', '## Add a provider', 'Provider', 'API key', 'Web search', 'Firecrawl']);
     expect(html).toContain('aria-label="Model, Default chat model: claude-sonnet-9"');
     expect(html).toContain('New chats and yoji Agent use this model.');
     expect(html).toMatch(/role="radio"[^>]*>Other</);

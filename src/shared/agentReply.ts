@@ -9,6 +9,7 @@
 // named by its title, cut short, never a bare YJ-n: the id only says which task to the agent, not to you.
 
 import type { SourceLink } from './agent';
+import { withoutToolCalls } from './toolCallText';
 
 export const MAX_SUGGESTIONS = 3;
 
@@ -125,12 +126,13 @@ function lineItems(lines: readonly string[]): (string | null)[] {
 /**
  * A reply as the apps draw it. A task's YJ-n comes out of bold, and each task gets one chip: at its first mention,
  * unless that mention is in a list line that already names the task in words. Every other mention of a task the
- * reply cites becomes a quiet link, however often the model repeats it.
+ * reply cites becomes a quiet link, however often the model repeats it. Tool-call markup a model wrote as text is
+ * never drawn (shared/toolCallText.ts), even in a reply saved before the server dropped it.
  */
 export function tidyReply(text: string, tasks: readonly TaskMention[]): string {
   const byNum = new Map(tasks.map((t) => [t.num, t]));
   const chipped = new Set<number>();
-  const lines = text.replace(/(\*\*|__)(YJ-\d+)\1/gi, '$2').split('\n');
+  const lines = withoutToolCalls(text).replace(/(\*\*|__)(YJ-\d+)\1/gi, '$2').split('\n');
   const items = lineItems(lines);
   return lines
     .map((line, i) =>

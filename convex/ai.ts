@@ -13,7 +13,7 @@ import { HOUSE, openEndpoint } from './models';
 import { convexOverlay } from './overlay';
 import { slack } from './providers';
 import * as models from './providers/models';
-import type { ChatTurn, GenerateOptions, Generated } from './providers/models';
+import type { ChatTurn, GenerateOptions, Generated, ToolKit } from './providers/models';
 import type { SlackMeta } from './providers/slack';
 import { CANVAS } from '../src/shared/canvasAgent';
 
@@ -53,16 +53,28 @@ export type { ChatTurn };
  * One reply from the active model provider: its text, whether a Claude model wrote it, and its cost when known. With
  * no provider active it is the overlay's model on the agent connection's token, and null without either. `use: 'agent'`
  * runs on yoji Agent's model for that chat (its own pick, else Settings › Chats' default); everything else, task drafts
- * and Captain summaries, on Settings › Chats' default too.
+ * and Captain summaries, on Settings › Chats' default too. `tools` (a plain chat's web tools) run as the provider's own
+ * tool calls, or on the text protocol (models.textTools) for the house model and a server that refuses tool calls.
  */
-export async function generate(ctx: ActionCtx, messages: ChatTurn[], options: GenerateOptions = {}, use?: 'agent' | { chat: Id<'agentChats'> }): Promise<Generated | null> {
+export async function generate(ctx: ActionCtx, messages: ChatTurn[], options: GenerateOptions = {}, use?: 'agent' | { chat: Id<'agentChats'> }, tools?: ToolKit): Promise<Generated | null> {
   const pick = use ? await ctx.runQuery(internal.models.agentEndpoint, typeof use === 'object' ? { chatId: use.chat } : {}) : await ctx.runQuery(internal.models.backgroundEndpoint, {});
   const house = pick?.kind === HOUSE ? pick : null;
   const row = pick?.kind === HOUSE ? null : pick ?? (await ctx.runQuery(internal.models.activeEndpoint, {}));
-  if (row) return models.generate(await openEndpoint(row), messages, options);
+  if (row) {
+    const e = await openEndpoint(row);
+    try {
+      return await models.generate(e, messages, options, tools);
+    } catch (err) {
+      if (!(err instanceof models.ToolsRefused) || !tools) throw err;
+      return (await models.textTools((m) => models.generate(e, m, options), messages, tools))!;
+    }
+  }
   const fallback = convexOverlay.model;
   const c = fallback && (await ctx.runQuery(internal.ai.canvasConnection, {}));
-  return c ? fallback.generate(await accessToken(ctx, c), models.textOnly(messages), house ? { ...options, model: house.model } : options) : null;
+  if (!c) return null;
+  const token = await accessToken(ctx, c), opts = house ? { ...options, model: house.model } : options;
+  const ask = (m: ChatTurn[]) => fallback.generate(token, models.textOnly(m), opts);
+  return tools ? models.textTools(ask, messages, tools) : ask(messages);
 }
 
 /** A task draft's prompt with its language line: the sending device's language, from an app that sends one. */

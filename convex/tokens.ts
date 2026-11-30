@@ -72,7 +72,7 @@ function formatOf(token: string): { prefix: string; kid?: string } | null {
 }
 
 /** Every stored secret, by table and field. sealedUrl and sealedBaseUrl hold a URL that carries a key (sealUrl). */
-const SEALED = { connections: ['accessToken', 'refreshToken'], agentConnections: ['secret'], modelProviders: ['apiKey', 'sealedBaseUrl'], toolSources: ['token', 'sealedUrl'], voiceKeys: ['apiKey'] } as const;
+const SEALED = { connections: ['accessToken', 'refreshToken'], agentConnections: ['secret'], modelProviders: ['apiKey', 'sealedBaseUrl'], toolSources: ['token', 'sealedUrl'], voiceKeys: ['apiKey'], webKeys: ['apiKey'] } as const;
 type Table = keyof typeof SEALED;
 const TABLES = Object.keys(SEALED) as Table[];
 

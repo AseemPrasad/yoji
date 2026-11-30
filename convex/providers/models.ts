@@ -5,6 +5,8 @@
 import { fetchText, MB } from '../net';
 import { ProviderError } from './shared';
 import type { ReasoningMode } from '../../src/shared/capyModels';
+import type { FunctionSpec } from '../../src/shared/webSearch';
+import { toolCallsInText, withoutToolCalls } from '../../src/shared/toolCallText';
 
 export type ModelKind = 'anthropic' | 'openai' | 'openaiCompatible';
 /** An image or PDF going to the model with its turn (a plain chat's, src/shared/chatFiles.ts), its bytes as base64. */
@@ -15,6 +17,14 @@ export interface GenerateOptions { effort?: ReasoningMode; maxTokens?: number }
 /** `claude`: a Claude model wrote it, so a task draft can say so. `cost` in USD when the provider reports it. */
 export interface Generated { text: string | null; claude: boolean; finish: string | null; cost: number | null }
 export interface ModelEndpoint { kind: ModelKind; apiKey: string; baseUrl?: string; model: string }
+/**
+ * Functions a reply may call (a plain chat's web tools): `run` answers one call as the text the model reads next, and
+ * `rounds` is how many model turns may call them before the next one has to answer.
+ */
+export interface ToolKit { specs: FunctionSpec[]; rounds: number; run(name: string, args: Record<string, unknown>): Promise<string> }
+
+/** An OpenAI-compatible server that refused a request carrying tools, so the reply runs on the text protocol instead (textTools). */
+export class ToolsRefused extends Error {}
 
 export const KIND_NAMES: Record<ModelKind, string> = { anthropic: 'Anthropic', openai: 'OpenAI', openaiCompatible: 'OpenAI-compatible' };
 
@@ -131,33 +141,136 @@ export function providerEffort(kind: ModelKind, effort: ReasoningMode): string {
 
 const deep = (effort: ReasoningMode | undefined) => effort === 'high' || effort === 'xhigh' || effort === 'max';
 
-export async function generate(e: ModelEndpoint, messages: ChatTurn[], o: GenerateOptions = {}): Promise<Generated> {
+const argsOf = (raw: unknown): Record<string, unknown> => {
+  if (raw && typeof raw === 'object') return raw as Record<string, unknown>;
+  try {
+    const j = JSON.parse(String(raw ?? '{}')) as unknown;
+    return j && typeof j === 'object' ? (j as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * One reply. With `tools`, each provider calls them in its own format until the model answers or `tools.rounds` model
+ * turns have called them, and the turn after that may not: Anthropic's tool_use and tool_result blocks, the Responses
+ * API's function_call and function_call_output items, Chat Completions' tool_calls and tool messages. An
+ * OpenAI-compatible server that refuses the tools field throws ToolsRefused.
+ */
+export async function generate(e: ModelEndpoint, messages: ChatTurn[], o: GenerateOptions = {}, tools?: ToolKit): Promise<Generated> {
   const effort = o.effort && providerEffort(e.kind, o.effort);
   const maxTokens = effort ? Math.max(o.maxTokens ?? MAX_TOKENS, THINKING_TOKENS) : o.maxTokens ?? MAX_TOKENS;
   const timeout = deep(o.effort) ? DEEP_REPLY_MS : REPLY_MS;
+  const rounds = tools ? tools.rounds : 0;
   if (e.kind === 'anthropic') {
     const { system, turns } = anthropicTurns(messages);
     const thinking = effort === 'xhigh' || effort === 'max' ? { thinking: { type: 'adaptive' } } : {};
-    const r = await send<{ content?: { type: string; text?: string }[]; stop_reason?: string | null }>(e, '/messages', { model: e.model, max_tokens: maxTokens, ...(system ? { system } : {}), messages: turns, ...(effort ? { output_config: { effort }, ...thinking } : {}) }, timeout);
-    const text = (r.content ?? []).filter((c) => c.type === 'text').map((c) => c.text ?? '').join('');
-    return { text: text || null, claude: true, finish: r.stop_reason ?? null, cost: null };
+    const convo: { role: 'user' | 'assistant'; content: unknown }[] = [...turns];
+    const specs = tools?.specs.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }));
+    for (let round = 0; ; round++) {
+      const last = round >= rounds;
+      const r = await send<{ content?: { type: string; text?: string; id?: string; name?: string; input?: unknown }[]; stop_reason?: string | null }>(e, '/messages', { model: e.model, max_tokens: maxTokens, ...(system ? { system } : {}), messages: convo, ...(specs ? { tools: specs, tool_choice: { type: last ? 'none' : 'auto' } } : {}), ...(effort ? { output_config: { effort }, ...thinking } : {}) }, timeout);
+      const content = r.content ?? [], uses = content.filter((c) => c.type === 'tool_use');
+      if (tools && !last && uses.length) {
+        convo.push({ role: 'assistant', content });
+        convo.push({ role: 'user', content: await Promise.all(uses.map(async (u) => ({ type: 'tool_result', tool_use_id: u.id, content: await tools.run(u.name ?? '', argsOf(u.input)) }))) });
+        continue;
+      }
+      const text = content.filter((c) => c.type === 'text').map((c) => c.text ?? '').join('');
+      return { text: text || null, claude: true, finish: r.stop_reason ?? null, cost: null };
+    }
   }
   if (e.kind === 'openai') {
     const instructions = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
-    const r = await send<{ status?: string; incomplete_details?: { reason?: string } | null; output?: { type: string; content?: { type: string; text?: string }[] }[] }>(e, '/responses', {
-      model: e.model,
-      ...(instructions ? { instructions } : {}),
-      input: messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role, content: openaiContent(m) })),
-      max_output_tokens: maxTokens,
-      ...(effort ? { reasoning: { effort } } : reasons(e.model) ? { reasoning: { effort: 'low' } } : {}),
-      store: false,
-    }, timeout);
-    const text = (r.output ?? []).filter((x) => x.type === 'message').flatMap((x) => x.content ?? []).filter((c) => c.type === 'output_text').map((c) => c.text ?? '').join('');
-    return { text: text || null, claude: false, finish: r.incomplete_details?.reason ?? r.status ?? null, cost: null };
+    const reasoning = effort ? { reasoning: { effort } } : reasons(e.model) ? { reasoning: { effort: 'low' } } : {};
+    const input: unknown[] = messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role, content: openaiContent(m) }));
+    const specs = tools?.specs.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters }));
+    for (let round = 0; ; round++) {
+      const last = round >= rounds;
+      const r = await send<{ status?: string; incomplete_details?: { reason?: string } | null; output?: { type: string; call_id?: string; name?: string; arguments?: string; content?: { type: string; text?: string }[] }[] }>(e, '/responses', {
+        model: e.model,
+        ...(instructions ? { instructions } : {}),
+        input,
+        max_output_tokens: maxTokens,
+        ...reasoning,
+        ...(specs ? { tools: specs, tool_choice: last ? 'none' : 'auto', ...('reasoning' in reasoning ? { include: ['reasoning.encrypted_content'] } : {}) } : {}),
+        store: false,
+      }, timeout);
+      const output = r.output ?? [], calls = output.filter((x) => x.type === 'function_call');
+      if (tools && !last && calls.length) {
+        input.push(...output, ...(await Promise.all(calls.map(async (c) => ({ type: 'function_call_output', call_id: c.call_id, output: await tools.run(c.name ?? '', argsOf(c.arguments)) })))));
+        continue;
+      }
+      const text = output.filter((x) => x.type === 'message').flatMap((x) => x.content ?? []).filter((c) => c.type === 'output_text').map((c) => c.text ?? '').join('');
+      return { text: text || null, claude: false, finish: r.incomplete_details?.reason ?? r.status ?? null, cost: null };
+    }
   }
-  const r = await send<{ choices?: { message?: { content?: string | null }; finish_reason?: string | null }[]; usage?: { cost?: number } }>(e, '/chat/completions', { model: e.model, messages: messages.map(compatTurn), max_tokens: maxTokens, ...(effort ? { reasoning_effort: effort } : {}) }, timeout);
-  const choice = r.choices?.[0];
-  return { text: choice?.message?.content || null, claude: /claude/i.test(e.model), finish: choice?.finish_reason ?? null, cost: typeof r.usage?.cost === 'number' ? r.usage.cost : null };
+  const convo: unknown[] = messages.map(compatTurn);
+  const specs = tools?.specs.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
+  let cost: number | null = null;
+  for (let round = 0; ; round++) {
+    const last = round >= rounds;
+    type Call = { id?: string; type?: string; function?: { name?: string; arguments?: string } };
+    let r: { choices?: { message?: { content?: string | null; tool_calls?: Call[] }; finish_reason?: string | null }[]; usage?: { cost?: number } };
+    try {
+      r = await send(e, '/chat/completions', { model: e.model, messages: convo, max_tokens: maxTokens, ...(effort ? { reasoning_effort: effort } : {}), ...(specs ? { tools: specs, tool_choice: last ? 'none' : 'auto' } : {}) }, timeout);
+    } catch (err) {
+      if (specs && round === 0 && err instanceof ProviderError && (err.status === 400 || err.status === 404 || err.status === 422)) throw new ToolsRefused(err.message);
+      throw err;
+    }
+    if (typeof r.usage?.cost === 'number') cost = (cost ?? 0) + r.usage.cost;
+    const choice = r.choices?.[0], calls = choice?.message?.tool_calls ?? [];
+    if (tools && !last && calls.length) {
+      convo.push({ role: 'assistant', content: choice?.message?.content ?? '', tool_calls: calls });
+      for (const c of calls) convo.push({ role: 'tool', tool_call_id: c.id, content: await tools.run(c.function?.name ?? '', argsOf(c.function?.arguments)) });
+      continue;
+    }
+    return { text: choice?.message?.content || null, claude: /claude/i.test(e.model), finish: choice?.finish_reason ?? null, cost };
+  }
+}
+
+/** The text protocol's call for a function: its one argument between tags named for it, <web_search>query</web_search>. */
+const callTag = (t: FunctionSpec) => `<${t.name}>${t.parameters.required[0] ?? 'input'}</${t.name}>`;
+
+/**
+ * The calls in a reply on the text protocol, each function's one argument by name, at most 3. A model that calls them in
+ * its own tool-call markup instead (shared/toolCallText.ts) gets those calls run too.
+ */
+export function textCalls(text: string, specs: FunctionSpec[]): { name: string; args: Record<string, unknown> }[] {
+  const out: { name: string; args: Record<string, unknown> }[] = [];
+  const add = (name: string, arg: unknown) => {
+    const spec = specs.find((s) => s.name === name), key = spec?.parameters.required[0] ?? 'input';
+    if (spec && typeof arg === 'string' && arg.trim() && out.length < 3) out.push({ name: spec.name, args: { [key]: arg.trim() } });
+  };
+  for (const m of text.matchAll(/<([a-z_]+)>([\s\S]*?)<\/\1>/g)) add(m[1]!, m[2]);
+  for (const c of toolCallsInText(text)) {
+    const key = specs.find((s) => s.name === c.name)?.parameters.required[0] ?? 'input';
+    add(c.name, c.args[key] ?? Object.values(c.args)[0]);
+  }
+  return out;
+}
+
+/**
+ * Tools for a model that has no tool calling (the house model, a server that refused them): the system prompt says
+ * how to call each one as a tag, a reply that holds calls gets their results back as the next user turn, and the turn
+ * after `tools.rounds` such replies is told to answer. Works on any model that follows instructions.
+ */
+export async function textTools(ask: (messages: ChatTurn[]) => Promise<Generated | null>, messages: ChatTurn[], tools: ToolKit): Promise<Generated | null> {
+  const how = [
+    'You call a tool by replying with only the call, in this exact form, and nothing else:',
+    ...tools.specs.map((t) => `${callTag(t)}  (${t.description})`),
+    'You may put up to 3 calls in one reply, each on its own line. Their results come back in the next message. Once you have what you need, reply with your answer and no calls.',
+  ].join('\n');
+  const convo: ChatTurn[] = [{ role: 'system', content: [messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n'), how].filter(Boolean).join('\n\n') }, ...messages.filter((m) => m.role !== 'system')];
+  for (let round = 0; ; round++) {
+    const last = round >= tools.rounds;
+    const r = await ask(last ? [...convo.slice(0, -1), { ...convo[convo.length - 1]!, content: `${convo[convo.length - 1]!.content}\n\nAnswer now from what you have. Don't call any more tools.` }] : convo);
+    const calls = r?.text ? textCalls(r.text, tools.specs) : [];
+    if (!r || last || !calls.length) return r && r.text ? { ...r, text: withoutToolCalls(r.text).replace(/<([a-z_]+)>[\s\S]*?<\/\1>/g, (all, name: string) => (tools.specs.some((s) => s.name === name) ? '' : all)).trim() || null } : r;
+    convo.push({ role: 'assistant', content: r.text! });
+    const results = await Promise.all(calls.map(async (c) => `${c.name}(${JSON.stringify(Object.values(c.args)[0])}):\n${await tools.run(c.name, c.args)}`));
+    convo.push({ role: 'user', content: `Tool results:\n\n${results.join('\n\n')}` });
+  }
 }
 
 /** The models the key can use, newest first as the provider lists them. Also proves the key and the URL work. */

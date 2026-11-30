@@ -1,11 +1,12 @@
-// A plain chat in Agents › Chats: a conversation with a model, like ChatGPT or Claude, with no tools
-// (convex/plainChats.ts). A new one has the model pill, which starts on Settings › Chats' default model and effort; a chat
+// A plain chat in Agents › Chats: a conversation with a model, like ChatGPT or Claude (convex/plainChats.ts), that can
+// search the web while Settings › Chats has a Firecrawl key and web search on. A reply's searches and pages read show as
+// its steps (AgentPanel's Work), folded once it answers, and the pages its answer cites as links under it. A new one has the model pill, which starts on Settings › Chats' default model and effort; a chat
 // that started names its model beside its title and keeps it, and its pill then sets only its effort. The pill's effort
 // row is the composer's (ModelPicker), with the levels the model takes, and every send carries the effort it shows.
 // Images and PDFs attach with the paperclip, a paste, or a drop anywhere on the pane (focused or not, empty or not) when
 // the chat's model reads them (src/shared/chatFiles.ts); on a model that reads text only, each of those says so instead.
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { plainReasoning, plainSend, useAgentMessages, useAgentModel, usePlainChats, type AgentMessage } from '../../shared/agentClient';
+import { plainReasoning, plainSend, useAgentMessages, useAgentModel, usePlainChats, useWebSearch, type AgentMessage } from '../../shared/agentClient';
 import { chatChoice, chatMaker, choiceOf, type AgentModelRef } from '../../shared/agentModels';
 import { resolveModel } from '../../shared/capyModels';
 import { chatAccept, chatFileRefusal, chatRunsOn, chatTakes } from '../../shared/chatFiles';
@@ -13,7 +14,8 @@ import { plainDraftKey } from '../../shared/drafts';
 import type { IntegrationsSource } from '../../shared/integrations';
 import { mediaTypeOf, plainFiles, UPLOAD_LIMITS, UPLOAD_MAX, uploadsBlock } from '../../shared/uploads';
 import { useAgentModels } from './AgentModelPicker';
-import { useCapyModels } from './integrationsData';
+import { openExternal, useCapyModels } from './integrationsData';
+import { Work } from './AgentPanel';
 import { ModelPicker } from './ModelPicker';
 import { ChatFace, ChatPicker, defaultPick } from './AgentsBeta';
 import { AgentPaneHead, ThinkingIcon } from './agentsUi';
@@ -31,6 +33,7 @@ import { toast } from './store';
 import { UploadChips, useUploads } from './uploads';
 import { plainKey } from '../../shared/agentsPanel';
 import { useT } from '../../shared/i18n/react';
+import { withoutToolCalls } from '../../shared/toolCallText';
 
 /** The plain chat a row key in the Agents list names (agentsPanel plainKey). */
 export const plainOf = (key: string | null): string | null => (key?.startsWith('plain:') ? key.slice(6) : null);
@@ -63,6 +66,7 @@ export function PlainChatPane({ id, source, onStarted }: { id: string | null; so
   const t = useT();
   const conn = useAgentConn(), chats = usePlainChats(conn), messages = useAgentMessages(conn, id), start = useAgentModel(conn), { built, status } = useAgentModels(), catalog = useCapyModels().list;
   const chat = id ? chats?.find((c) => c._id === id) : undefined;
+  const web = useWebSearch(conn);
   const [model, setModel] = useState<AgentModelRef | null>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -134,12 +138,18 @@ export function PlainChatPane({ id, source, onStarted }: { id: string | null; so
         {m.text ? <div className="ag-bubble" dir="auto"><Folded text={m.text} render={withChannelChips} /></div> : null}
         {m.files?.length ? <PlainFiles files={m.files} onShow={setShown} /> : null}
       </div>
-    ) : m.status === 'working' ? (
+    ) : m.status === 'working' && !m.steps?.length ? (
       <div key={m._id} className="ag-wait" role="status"><ThinkingIcon size={14} live /><span className="ag-shimmer">{t('chats.thinking')}</span></div>
     ) : (
       <div key={m._id} className="ag-msg" data-place={m._id}>
         <div className="ag-msg-b">
-          <Markdown className={`ag-text ${m.status === 'error' ? 'dim' : ''}`} text={m.text} />
+          {m.steps?.length ? <Work m={m} /> : null}
+          {m.status !== 'working' ? <Markdown className={`ag-text ${m.status === 'error' ? 'dim' : ''}`} text={withoutToolCalls(m.text)} /> : null}
+          {m.status === 'done' && m.sources?.length ? (
+            <div className="ya-src ag-web-src" aria-label={t('agents.panel.sources')}>
+              {m.sources.filter((x) => x.kind === 'url').map((x) => <button key={x.id} type="button" className="url" title={x.id} onClick={() => openExternal(x.id)}>{x.label}</button>)}
+            </div>
+          ) : null}
         </div>
       </div>
     ),
@@ -149,7 +159,7 @@ export function PlainChatPane({ id, source, onStarted }: { id: string | null; so
       <DropInto attach={conn ? attach : null} />
       <AgentPaneHead face={<ChatFace source="model" company={chatMaker(status, start, id ? chat?.model : model, catalog)} size={20} />} title={title} via={modelName} />
       <div className="ibx-doc ag-doc" ref={doc}>
-        {!id ? <div className="ag-none">{t('agents.list.plainIntro')}</div> : null}
+        {!id ? <div className="ag-none">{t('agents.list.plainIntro')}{web ? <span className="ag-web-note">{t(web.on ? 'chats.web.on' : !web.enabled ? 'chats.web.off' : web.workspace === 'unavailable' ? 'chats.web.unavailable' : 'chats.web.noKey')}</span> : null}</div> : null}
         {rows}
       </div>
       <div className="ibx-reply cap-reply cap-reply-beta">

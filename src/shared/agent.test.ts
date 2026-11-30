@@ -198,6 +198,15 @@ describe('parseStep', () => {
     for (const bad of ['no json', '{"calls": []}', '{bad}', '[1]']) expect(parseStep(bad)).toBeNull();
   });
 
+  it('runs tool calls a model wrote as markup instead of JSON, and prefers a JSON step when there is one', () => {
+    expect(parseStep('<invoke name="getTask">\n<parameter name="task">YJ-108</parameter>\n</invoke>\n<invoke name="getTask">\n<parameter name="task">YJ-107</parameter>\n</invoke>')).toEqual({ calls: [{ tool: 'getTask', args: { task: 'YJ-108' } }, { tool: 'getTask', args: { task: 'YJ-107' } }] });
+    expect(parseStep('<tool_call>{"name": "findTasks", "arguments": {"text": "pdf"}}</tool_call>')).toEqual({ calls: [{ tool: 'findTasks', args: { text: 'pdf' } }] });
+    expect(parseStep('{"reply": "Done."}\n<invoke name="getTask"><parameter name="task">YJ-1</parameter></invoke>')).toEqual({ reply: 'Done.' });
+    expect(parseStep('<invoke name="findTasks"><parameter name="text">pdf</parameter></invoke>\nCorrection: one JSON object.\n<invoke name="x">\n</invoke>', (name) => TOOLS.some((t) => t.name === name))).toEqual({ calls: [{ tool: 'findTasks', args: { text: 'pdf' } }] });
+    expect(parseStep('<invoke name="x">\n</invoke>', (name) => TOOLS.some((t) => t.name === name))).toBeNull();
+    expect(parseStep('<invoke>\n<parameter name="calls">[{"tool":"listProjects","args":{}}]</parameter>\n<parameter name="note">Checking projects</parameter>\n</invoke>')).toEqual({ note: 'Checking projects', calls: [{ tool: 'listProjects', args: {} }] });
+  });
+
   it('links the tasks and projects an answer cites', () => {
     expect(sourceLinks(world(), ['YJ-27', 'yj-27', 'firecrawl', 'YJ-99'])).toEqual([{ kind: 'task', id: 't27', label: 'YJ-27 Orbit launch' }, { kind: 'project', id: 'p1', label: 'Firecrawl' }]);
   });

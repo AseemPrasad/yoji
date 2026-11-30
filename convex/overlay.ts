@@ -3,6 +3,7 @@
 // Settings → Models, yoji Agent has no built-in docs tools, and voice runs on the keys set in Settings or the env.
 import values from '@private/convex';
 import type { McpAgentConfig } from './adapters/mcpClient';
+import type { Found, Page } from './providers/firecrawl';
 import type { ChatTurn, GenerateOptions, Generated } from './providers/models';
 import type { ReasoningMode } from '../src/shared/capyModels';
 import type { ActionCtx, QueryCtx } from './_generated/server';
@@ -37,6 +38,17 @@ export interface DocsOverlay {
   run(token: string, call: AgentCall): Promise<{ text: string; docs: DocRef[]; step: string }>;
 }
 
+/**
+ * Web search for plain Chats run by the workspace on the agent connection's token, used while no Firecrawl key is set
+ * (convex/webSearch.ts). `refused` says whether an error means the workspace doesn't serve it (yet), as opposed to one
+ * search or page failing.
+ */
+export interface WebOverlay {
+  search(token: string, query: string, limit: number): Promise<Found[]>;
+  scrape(token: string, url: string): Promise<Page>;
+  refused(e: unknown): boolean;
+}
+
 /** One of the house model's choices: its id (naming its company), its name, an older id a saved pick may hold, and the efforts it takes when known. */
 export interface HouseModel { id: string; label: string; alias?: string; efforts?: ReasoningMode[] }
 
@@ -58,6 +70,7 @@ export interface ConvexOverlay {
   /** Whether transcribe can answer now, and the name Settings › Integrations shows for it. */
   transcribeStatus?: (ctx: QueryCtx) => Promise<{ name: string } | null>;
   docs?: DocsOverlay;
+  web?: WebOverlay;
   /** Tool sources it holds to asking first, and calls it refuses (src/shared/toolTrust.ts). */
   guard?: SourceGuard;
 }

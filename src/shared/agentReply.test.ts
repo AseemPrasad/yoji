@@ -102,6 +102,7 @@ describe('a reply as the apps draw it', () => {
   it('unbolds a task id so it draws as its chip, and keeps the words around it, since the chip is the id alone', () => {
     const tasks = taskMentions(cited);
     expect(tidyReply('Next: **YJ-105** Lumen winter sale visual, 9:00 session.', tasks)).toBe('Next: YJ-105 Lumen winter sale visual, 9:00 session.');
+    expect(tidyReply('Next: YJ-105 Lumen winter sale visual.\n<invoke name="getTask">\n<parameter name="task">YJ-105</parameter>\n</invoke>', tasks)).toBe('Next: YJ-105 Lumen winter sale visual.');
     expect(tidyReply('Match: YJ-105 (Lumen winter sale + gift finder launch: visual), booked at 9:00.', tasks)).toBe('Match: YJ-105 (Lumen winter sale + gift finder launch: visual), booked at 9:00.');
   });
 

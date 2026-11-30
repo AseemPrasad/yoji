@@ -15,4 +15,9 @@ export default {
   'chats.files.limits': 'Imágenes PNG, JPEG, GIF o WebP de hasta 5 MB y PDF de hasta 8 MB, {count} por mensaje',
   'chats.files.limitsImages': 'Imágenes PNG, JPEG, GIF o WebP de hasta 5 MB, {count} por mensaje',
   'chats.files.off': '{model} no puede leer imágenes ni archivos en este chat. Empieza un chat con un modelo de tu propia clave de Anthropic u OpenAI para adjuntarlos.',
+  'chats.web.noKey': 'Los chats aún no pueden buscar en la web. Añade una clave de Firecrawl en Ajustes › Chats para activarlo.',
+  'chats.web.noKeyPhone': 'Los chats aún no pueden buscar en la web. Añade una clave de Firecrawl en Ajustes › Chats en el Mac para activarlo.',
+  'chats.web.off': 'La búsqueda web está desactivada para los chats. Actívala en Ajustes › Chats.',
+  'chats.web.on': 'Este chat busca en la web cuando una pregunta necesita algo reciente, y enlaza las páginas que usó.',
+  'chats.web.unavailable': 'Los chats aún no pueden buscar en la web: tu espacio de trabajo ofrece la búsqueda web, pero todavía no responde. yoji lo vuelve a intentar en menos de una hora.',
 };

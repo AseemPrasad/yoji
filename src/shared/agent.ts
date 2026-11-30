@@ -10,6 +10,7 @@ import { promptLanguageLine, type Lang } from './i18n';
 import { alwaysAsks, outbound, safeName, type SourceGuard } from './toolTrust';
 import { PREFIX, SNAME, STATUSES, type ChecklistItem, type Status, type TaskFields, type TaskOwner } from './types';
 import { CANVAS, CANVAS_NAME } from './canvasAgent';
+import { fieldsInMarkup, toolCallsInText } from './toolCallText';
 
 /* ---------- what the tools see ---------- */
 
@@ -756,8 +757,22 @@ export interface ModelStep {
   sources?: string[];
 }
 
-/** The JSON object in a model reply, or null when there isn't a usable one. */
-export function parseStep(text: string): ModelStep | null {
+/**
+ * The JSON object in a model reply, or null when there isn't a usable one. A reply that calls tools in markup instead
+ * (Anthropic's invoke tags, a tool_call tag: shared/toolCallText.ts) is those calls, so they run instead of showing, and
+ * one that put the object's fields in parameter tags is that object. `isTool` drops markup calls to tools that don't
+ * exist, the placeholders a model writes while it corrects itself (an invoke named "x").
+ */
+export function parseStep(text: string, isTool: (name: string) => boolean = () => true): ModelStep | null {
+  const step = jsonStep(text);
+  if (step) return step;
+  const fields = fieldsInMarkup(text), wrapped = fields && jsonStep(JSON.stringify(fields));
+  if (wrapped) return wrapped;
+  const calls = toolCallsInText(text).filter((c) => isTool(c.name)).map((c) => ({ tool: c.name, args: c.args }));
+  return calls.length ? { calls } : null;
+}
+
+function jsonStep(text: string): ModelStep | null {
   const start = text.indexOf('{'), end = text.lastIndexOf('}');
   if (start < 0 || end <= start) return null;
   let raw: unknown;
@@ -836,7 +851,7 @@ ${language && language !== 'en' ? `\n${promptLanguageLine(language, me)}\n` : ''
 Answer every turn with ONE JSON object and nothing else:
 - To use tools: {"note": "what you're doing, in a few words", "calls": [{"tool": "...", "args": {...}}], "propose": false}
 - To finish: {"reply": "your answer, short Markdown laid out as in How to write a reply", "choices": ["at most 3 short button titles, a next step each"], "sources": ["YJ-n, project names, i:… Inbox refs or doc paths you relied on"]}
-A step's calls are all reads, all writes, or all drafts. You get every result back before your next step.
+A step's calls are all reads, all writes, or all drafts. You get every result back before your next step. Call tools only in that JSON object, never as <invoke> or other tool-call tags.
 
 Tools:
 ${[...TOOLS.filter((t) => (slack || t.group !== 'slack') && (captains || t.group !== 'captain')), ...(docs?.tools ?? []), ...sources].map((t) => `- ${t.doc.replaceAll('{me}', me)}${t.access === 'write' ? ' [write]' : ''}`).join('\n')}

@@ -1,5 +1,7 @@
-// Agents › Chats: a plain conversation with a model, like ChatGPT or Claude, for quick questions. It has no tools and
-// nothing from yoji in it, so it can't read or change tasks, the calendar or the Inbox. A plain chat is an agentChats row
+// Agents › Chats: a plain conversation with a model, like ChatGPT or Claude, for quick questions. It has nothing from
+// yoji in it, so it can't read or change tasks, the calendar or the Inbox, but it can search the web and read pages
+// (convex/webSearch.ts) while a Firecrawl key is set and web search is on, on every model: its calls show as the reply's
+// steps and the pages its answer cites as its sources. A plain chat is an agentChats row
 // marked `plain` (yoji Agent's own chats leave it out) with its messages in agentMessages, and it runs on the model its
 // new chat picked (agentChats.model), or Settings › Chats' default when that one's key is gone, at the reasoning effort its
 // composer shows (agentChats.reasoning), which the provider gets in its own field (providers/models.ts generate). Your
@@ -10,6 +12,8 @@ import { internal } from './_generated/api';
 import { internalAction, internalQuery } from './_generated/server';
 import type { Doc } from './_generated/dataModel';
 import { generate, type ChatTurn } from './ai';
+import { webTools } from './webSearch';
+import { webOffPrompt, webOnPrompt } from '../src/shared/webSearch';
 import { reasoningMode } from './integrationsSchema';
 import { userMutation, userQuery } from './lib';
 import { chatRuns, defaultReasoning, makePick, type AgentPick } from './models';
@@ -20,8 +24,9 @@ import { mediaTypeOf, UPLOAD_MAX } from '../src/shared/uploads';
 /** How many earlier messages a reply sees. */
 const HISTORY = 40;
 
-const system = (today: string, timezone: string) =>
-  `You are a helpful assistant. Today is ${today} (${timezone}). Answer in clear, short Markdown. This is a plain chat: you can't see or change anything in the person's apps, so if they ask about their own tasks, calendar or inbox, say that yoji Agent (⌘J) can help with those.`;
+/** The system prompt: the date, the chat's limits, and what it can do on the web (src/shared/webSearch.ts). */
+export const system = (today: string, timezone: string, web: string) =>
+  `You are a helpful assistant. Today is ${today} (${timezone}). Answer in clear, short Markdown. This is a plain chat: you can't see or change anything in the person's apps, so if they ask about their own tasks, calendar or inbox, say that yoji Agent (⌘J) can help with those. ${web}`;
 
 /** The 60 newest plain chats, each with `working` while its last reply is going, `repliedAt` once it finished, its model and its effort. */
 export const list = userQuery({
@@ -140,12 +145,14 @@ export const run = internalAction({
       const content = [m.text, left.length ? `(Attached ${left.join(', ')} earlier, not sent again with this message.)` : ''].filter(Boolean).join('\n\n');
       return { role: m.role, content, ...(files.length ? { files } : {}) };
     }));
-    const messages: ChatTurn[] = [{ role: 'system', content: system(t.today, t.timezone) }, ...turns];
-    const end = (text: string, status: 'done' | 'error') => ctx.runMutation(internal.agent.finish, { messageId, text, status });
+    const end = (text: string, status: 'done' | 'error', sources: { kind: 'url'; id: string; label: string }[] = []) => ctx.runMutation(internal.agent.finish, { messageId, text, status, ...(sources.length ? { sources } : {}) });
     try {
-      const r = await generate(ctx, messages, t.reasoning ? { effort: t.reasoning } : {}, { chat: t.chatId });
+      const web = await webTools(ctx, messageId);
+      const messages: ChatTurn[] = [{ role: 'system', content: system(t.today, t.timezone, 'kit' in web ? webOnPrompt(t.today) : webOffPrompt(web.off)) }, ...turns];
+      const r = await generate(ctx, messages, t.reasoning ? { effort: t.reasoning } : {}, { chat: t.chatId }, 'kit' in web ? web.kit : undefined);
       if (!r) return void (await end('This chat needs a model. Connect one in Settings › Chats, then ask again.', 'error'));
-      await end(r.text?.trim() || 'The model sent back an empty answer.', r.text?.trim() ? 'done' : 'error');
+      const text = r.text?.trim();
+      await end(text || 'The model sent back an empty answer.', text ? 'done' : 'error', text && 'kit' in web ? web.sources(text) : []);
     } catch (e) {
       await end(e instanceof Error ? e.message : String(e), 'error');
     }

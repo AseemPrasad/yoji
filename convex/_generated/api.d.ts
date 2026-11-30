@@ -52,6 +52,7 @@ import type * as privacy from "../privacy.js";
 import type * as projects from "../projects.js";
 import type * as providers_asana from "../providers/asana.js";
 import type * as providers_canvas from "../providers/canvas.js";
+import type * as providers_firecrawl from "../providers/firecrawl.js";
 import type * as providers_google from "../providers/google.js";
 import type * as providers_index from "../providers/index.js";
 import type * as providers_mcp from "../providers/mcp.js";
@@ -73,6 +74,7 @@ import type * as toolSources from "../toolSources.js";
 import type * as undo from "../undo.js";
 import type * as validators from "../validators.js";
 import type * as voice from "../voice.js";
+import type * as webSearch from "../webSearch.js";
 
 import type {
   ApiFromModules,
@@ -125,6 +127,7 @@ declare const fullApi: ApiFromModules<{
   projects: typeof projects;
   "providers/asana": typeof providers_asana;
   "providers/canvas": typeof providers_canvas;
+  "providers/firecrawl": typeof providers_firecrawl;
   "providers/google": typeof providers_google;
   "providers/index": typeof providers_index;
   "providers/mcp": typeof providers_mcp;
@@ -146,6 +149,7 @@ declare const fullApi: ApiFromModules<{
   undo: typeof undo;
   validators: typeof validators;
   voice: typeof voice;
+  webSearch: typeof webSearch;
 }>;
 
 /**

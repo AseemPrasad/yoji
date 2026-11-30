@@ -24,6 +24,19 @@ Capy has no push, so yoji polls it. The poll runs only while a yoji app is open,
 
 Settings → Models connects a plain model API that runs yoji's own features: yoji Agent (⌘J) and AI task drafts. Add an Anthropic or OpenAI key, or any OpenAI-compatible server with its base URL (and a key if it needs one). A base URL must be public and `https://`. A server on a private network, or on the backend's own machine such as Ollama at `http://localhost:11434/v1`, works with `YOJI_ALLOW_PRIVATE_URLS=1`, which `pnpm run setup` sets on a local deployment ([self-hosting.md](self-hosting.md#mcp-servers-for-yoji-agent)). yoji checks the key by listing the provider's models, then stores it encrypted in the deployment, and you pick which model to use.
 
+yoji Agent asks every model for one JSON object per step, on every route. Models sometimes call a tool in the markup they were trained on instead, such as Anthropic's `<invoke>` tags or a `<tool_call>` tag. yoji reads those calls and runs them like any other step, and no answer, in yoji Agent or in Chats, ever shows tool-call markup outside a code block.
+
+### Web search in Chats
+
+Plain chats in Agents › Chats can search the web and read pages on every model, through [Firecrawl](https://firecrawl.dev). Add a Firecrawl key in Settings › Chats, or set `FIRECRAWL_API_KEY` on the deployment ([self-hosting.md](self-hosting.md#deployment-environment)). Web search is on while a key is there, and the switch in Settings › Chats turns it off.
+
+- A chat searches when a question needs something recent or something that may have changed since the model's training, and its answer links the pages it used.
+- Each search and each page it reads shows as a step on the reply. Once the reply finishes, the steps fold into one line ("Worked for 12 seconds").
+- An Anthropic or OpenAI key, or an OpenAI-compatible server, gets the tools through its own tool calling. The house model, and a server that refuses tool calls, get them as a text protocol instead.
+- One reply makes at most 10 Firecrawl requests, over at most 5 rounds of calls. After that, the model has to answer with what it found.
+- Without a key, the model says its answer may be out of date and tells you where to add a key.
+- A build can also provide web search itself, through its overlay (`web` in convex/overlay.ts), on the agent connection's token. It's used only while no key is set, and Settings › Chats shows it as "Provided by your workspace" with no key field. If the workspace refuses, chats say they can't search yet and try again an hour later. An open-source build has no such overlay, so it searches only on a key.
+
 ### Voice input
 
 The mic in every composer records a clip and the deployment transcribes it. yoji keeps no audio. It uses, in order:

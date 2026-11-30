@@ -75,6 +75,17 @@ export function useVoiceStatus(conn: AgentConn | null): VoiceStatus | undefined 
 export const voiceConnect = (c: AgentConn, apiKey: string) => c.client.action(api.voice.connectElevenLabs, { apiKey });
 export const voiceDisconnect = (c: AgentConn) => c.client.mutation(api.voice.disconnectElevenLabs, {});
 
+export type WebSearchStatus = FunctionReturnType<typeof api.webSearch.status>;
+
+/** Whether plain Chats search the web (convex/webSearch.ts status): the Firecrawl key added, the deployment's, the switch. Never a key. */
+export function useWebSearch(conn: AgentConn | null): WebSearchStatus | undefined {
+  const store = useMemo(() => watch(conn, api.webSearch.status, {}), [conn]);
+  return useSyncExternalStore(store.subscribe, store.get);
+}
+export const webConnect = (c: AgentConn, apiKey: string) => c.client.action(api.webSearch.connect, { apiKey });
+export const webDisconnect = (c: AgentConn) => c.client.mutation(api.webSearch.disconnect, {});
+export const webSetEnabled = (c: AgentConn, enabled: boolean) => c.client.mutation(api.webSearch.setEnabled, { enabled });
+
 /** yoji Agent's own model pick, and whether its key is gone (convex/models.ts agentModel). */
 export function useAgentModel(conn: AgentConn | null): FunctionReturnType<typeof api.models.agentModel> | undefined {
   const store = useMemo(() => watch(conn, api.models.agentModel, {}), [conn]);

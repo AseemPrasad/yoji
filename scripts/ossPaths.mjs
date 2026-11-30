@@ -49,6 +49,7 @@ export const PUBLISHED = [
   'docs/self-hosting.md',
   'docs/slack-app-manifest.yml',
   'docs/slack.md',
+  'docs/hero.webp',
   'docs/trayGlyph.svg',
   'src/**/*.{ts,tsx,css}',
   'src/renderer/index.html',

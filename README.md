@@ -1,5 +1,7 @@
 # yoji
 
+![The yoji Mac app on its Agents tab: agents and their status on the left, and an open chat on the right where an agent asks for approval to publish a launch cut.](docs/hero.webp)
+
 yoji is a desktop app that keeps your tasks, your calendar, your inbox and your AI agents in one place. It has a keyboard-driven task list, a calendar where you plan work sessions, a menu bar item (the tray on Windows and Linux) that shows what's on now and next, and quick add from any app. Slack and Asana land in one inbox, and your agents' chats sit beside them.
 
 Your data lives in a [Convex](https://www.convex.dev) deployment that you own: a free Convex Cloud project, or Convex on your own server. yoji is a personal app with a single owner per deployment.

@@ -18,7 +18,9 @@
 // YOJI_SYNC_HELD_BACK when that names a file, for a maintainer to land by hand.
 //
 // It labels the pull request `no release` (ossSyncPull.mjs) unless YOJI_SYNC_NO_RELEASE is false, which the maintainer
-// sets when releasing is turned on, so until then a merged sync never releases.
+// sets when releasing is turned on, so until then a merged sync never releases. It also labels it when an open sync pull
+// request already has the label, so a maintainer's no release choice carries over to the sync that supersedes it. A no
+// release sync keeps public main's version in package.json (syncVersion), so main never names a version with no release.
 //
 // It pushes and opens the pull request with YOJI_SYNC_TOKEN, a GitHub App installation token that can write only to
 // firecrawl/yoji. --dry-run, or no token, does everything up to the push and prints the pull request instead.
@@ -28,11 +30,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exportCommitEnv, privateOnly } from './ossPaths.mjs';
-import { noReleaseOn, openSyncPull } from './ossSyncPull.mjs';
+import { labelledSyncOpen, noReleaseOn, openSyncPull } from './ossSyncPull.mjs';
 import { denylistAt, droppedExclusions } from './ossSyncGate.mjs';
 import { flaggedTitles, leakGate, syncedFrom, syncTitles } from './ossSyncTitles.mjs';
 import { heldBackLines, withBaseWorkflows, workflowChanges } from './ossWorkflows.mjs';
-import { compareVersions, nextVersion, parseVersion, versionOf, withVersion } from './releaseVersion.mjs';
+import { compareVersions, nextVersion, parseVersion, syncVersion, versionOf, withVersion } from './releaseVersion.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 privateOnly(ROOT, 'oss:sync');
@@ -42,7 +44,7 @@ const args = process.argv.slice(2);
 const rev = args.find((a) => !a.startsWith('--')) ?? 'HEAD';
 const token = process.env.YOJI_SYNC_TOKEN ?? '';
 const dry = args.includes('--dry-run') || !token;
-const noRelease = noReleaseOn(process.env.YOJI_SYNC_NO_RELEASE);
+let noRelease = noReleaseOn(process.env.YOJI_SYNC_NO_RELEASE);
 if (!token) console.log('oss:sync: YOJI_SYNC_TOKEN is not set, so this is a dry run.');
 
 const git = (cwd, a, env = process.env) => execFileSync('git', a, { cwd, env, encoding: 'utf8', maxBuffer: 1 << 28 }).trim();
@@ -82,9 +84,19 @@ async function sync() {
     console.log(`oss:sync: held back ${held.length} workflow change${held.length === 1 ? '' : 's'}: ${held.map((c) => `${c.path} (${c.status})`).join(', ')}`);
   }
 
+  if (!noRelease && base && token) {
+    try {
+      noRelease = await labelledSyncOpen({ repo: REPO, token });
+    } catch (e) {
+      fail(`${e.message}, so nothing was pushed.`);
+    }
+    if (noRelease) console.log(`oss:sync: an open sync pull request on ${REPO} has the "no release" label, so this one keeps it.`);
+  }
   const exported = versionOf(show(repo, 'export:package.json'));
-  const version = nextVersion(exported, releaseTags());
+  const tags = releaseTags();
   const mainVersion = base ? publishedVersion(repo) : null;
+  const version = syncVersion({ packageVersion: exported, tags, mainVersion, noRelease });
+  const next = nextVersion(exported, tags);
   // Only the version would change when the export, at main's version, is main: the patch the sync would add releases
   // nothing new. A version raised in this repo's package.json is a change of its own.
   const unchanged = mainVersion && compareVersions(exported, mainVersion) <= 0 ? treeWithVersion(repo, mainVersion) : git(top, ['--git-dir', repo, 'rev-parse', 'export^{tree}']);
@@ -97,7 +109,7 @@ async function sync() {
   const last = base ? lastSynced(git(top, ['--git-dir', repo, 'log', '-1', '--format=%B', 'main'])) : null;
   const lastDenylist = last ? lastGate(last) : null;
   const title = `Sync from ${short}`;
-  const body = describe(last, version, held, lastDenylist);
+  const body = describe(last, version, next, held, lastDenylist);
   const branch = `sync/${short}`;
   console.log(`oss:sync: ${dry ? 'would push' : 'pushing'} ${branch} to ${REPO} and open "${title}"${noRelease ? ', labelled "no release"' : ''}:\n\n${body}\n`);
   if (dry) return;
@@ -190,7 +202,7 @@ function lastGate(from) {
  * first (ossSyncTitles.mjs). A title the leak gate flags, with this commit's denylist or the last sync's, is left out and
  * counted instead, and a gate that can't answer stops the sync.
  */
-function describe(from, version, held, lastDenylist) {
+function describe(from, version, next, held, lastDenylist) {
   const titles = syncTitles(top, from, sha);
   let flagged;
   try {
@@ -201,7 +213,7 @@ function describe(from, version, held, lastDenylist) {
   const kept = titles.filter((_, i) => !flagged.has(i));
   const lines = [
     noRelease
-      ? `The sync labels this \`no release\`, so merging it releases nothing. Remove the label first to release v${version}: the merge then tags it and builds, signs and publishes the release (docs/releasing.md).`
+      ? `The sync labels this \`no release\`, so merging it releases nothing and package.json stays at v${version}. To release v${next} instead, remove the label and run the sync again: it writes v${next}, and merging that tags it and builds, signs and publishes the release (docs/releasing.md).`
       : `Merging this releases v${version}: it tags the merge and builds, signs and publishes the release (docs/releasing.md). To merge it without a release, add the label \`no release\` first.`,
     '',
     from ? `The private changes to yoji since the last sync:` : 'The latest private changes to yoji (no earlier sync found):',

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { compareVersions, latestReleased, nextVersion, parseVersion, tagProblem, versionOf, withVersion } from './releaseVersion.mjs';
+import { compareVersions, latestReleased, nextVersion, parseVersion, syncVersion, tagProblem, versionOf, withVersion } from './releaseVersion.mjs';
 
 describe('release versions', () => {
   it('reads only plain major.minor.patch', () => {
@@ -31,6 +31,16 @@ describe('release versions', () => {
     expect(nextVersion('0.1.5', ['v0.1.4'])).toBe('0.1.5');
     expect(nextVersion('0.1.4', ['v0.1.4'])).toBe('0.1.5');
     expect(() => nextVersion('0.2', [])).toThrow(/isn't major.minor.patch/);
+  });
+
+  it("keeps public main's version on a no release sync, and the next releasing sync still takes the latest tag plus one", () => {
+    const tags = ['refs/tags/v0.1.0'];
+    expect(syncVersion({ packageVersion: '0.1.0', tags, mainVersion: '0.1.0', noRelease: true })).toBe('0.1.0');
+    expect(syncVersion({ packageVersion: '0.2.0', tags, mainVersion: '0.1.0', noRelease: true })).toBe('0.1.0');
+    expect(syncVersion({ packageVersion: '0.1.0', tags: [], mainVersion: null, noRelease: true })).toBe('0.1.0');
+    expect(syncVersion({ packageVersion: '0.1.0', tags, mainVersion: '0.1.0', noRelease: false })).toBe('0.1.1');
+    expect(syncVersion({ packageVersion: '0.2.0', tags, mainVersion: '0.1.0', noRelease: false })).toBe('0.2.0');
+    expect(tagProblem(syncVersion({ packageVersion: '0.1.0', tags, mainVersion: '0.1.0', noRelease: false }), tags)).toBeNull();
   });
 
   it('refuses a tag that exists or is not above the latest release', () => {

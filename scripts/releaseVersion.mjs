@@ -37,6 +37,16 @@ export function nextVersion(packageVersion, tags) {
   return compareVersions(packageVersion, bumped) > 0 ? packageVersion : bumped;
 }
 
+/**
+ * The version a sync writes into the export's package.json. A sync that releases takes nextVersion. A no release sync
+ * keeps public main's version, so main never names a version that has no release; the next sync that releases still
+ * takes the latest tag with its patch raised by one. With no public main yet, it's package.json's version.
+ */
+export function syncVersion({ packageVersion, tags, mainVersion, noRelease }) {
+  if (noRelease) return mainVersion ?? packageVersion;
+  return nextVersion(packageVersion, tags);
+}
+
 /** Why a tag for version can't be the next release, given the tags that exist, or null when it can. */
 export function tagProblem(version, tags) {
   if (!parseVersion(version)) return `package.json's version ${version} isn't major.minor.patch`;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { noReleaseOn, openSyncPull } from './ossSyncPull.mjs';
+import { labelledSyncOpen, noReleaseOn, openSyncPull } from './ossSyncPull.mjs';
 
 type Call = { url: string; method: string; body?: unknown };
 
@@ -47,6 +47,16 @@ describe('the sync pull request', () => {
     await expect(openSyncPull({ ...sync, noRelease: true, fetch: github([403, {}]).fetch })).rejects.toThrow('GitHub refused the pull request (403)');
     await expect(openSyncPull({ ...sync, noRelease: true, fetch: github([422, { message: 'already exists' }], [200, []]).fetch })).rejects.toThrow("didn't return it (200)");
     await expect(openSyncPull({ ...sync, noRelease: true, fetch: github([201, created], [403, {}]).fetch })).rejects.toThrow('GitHub refused the no release label on #7 (403)');
+  });
+
+  it('carries no release over from an open labelled sync pull request, and only from a sync one', async () => {
+    const pull = (ref: string, labels: string[]) => ({ head: { ref }, labels: labels.map((name) => ({ name })) });
+    const gh = github([200, [pull('dependabot/npm', ['no release']), pull('sync/bbbbbbbbbbbb', ['no release'])]]);
+    expect(await labelledSyncOpen({ repo: sync.repo, token: 't', fetch: gh.fetch })).toBe(true);
+    expect(gh.calls).toEqual([{ url: 'https://api.github.com/repos/example-org/yoji/pulls?state=open&per_page=100', method: 'GET' }]);
+    expect(await labelledSyncOpen({ repo: sync.repo, token: 't', fetch: github([200, [pull('sync/bbbbbbbbbbbb', []), pull('feature', ['no release'])]]).fetch })).toBe(false);
+    expect(await labelledSyncOpen({ repo: sync.repo, token: 't', fetch: github([200, []]).fetch })).toBe(false);
+    await expect(labelledSyncOpen({ repo: sync.repo, token: 't', fetch: github([403, {}]).fetch })).rejects.toThrow("GitHub didn't list example-org/yoji's open pull requests (403)");
   });
 
   it('labels unless YOJI_SYNC_NO_RELEASE says false', () => {

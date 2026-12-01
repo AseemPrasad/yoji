@@ -226,7 +226,7 @@ export const applyCard = userMutation({
     if (card.state !== 'proposed') throw new ConvexError('That proposal was already handled');
     try {
       const done = await applyCalls(ctx, card.calls, skip, card.id);
-      await ctx.db.patch(m._id, { cards: withCard(m, i, card.after === undefined ? done : { ...done, after: card.after }) });
+      await ctx.db.patch(m._id, { cards: withCard(m, i, { ...done, ...(card.after === undefined ? {} : { after: card.after }), appliedAt: Date.now() }) });
       return { ok: true as const };
     } catch (e) {
       if (!(e instanceof CallError)) throw e;
@@ -535,7 +535,7 @@ function pastReply(m: Doc<'agentMessages'>): string {
     ? `[Slack message to ${c.draft.to}, ${c.state === 'sent' ? 'sent' : c.state === 'undone' ? 'sent, then deleted from Slack' : c.state === 'discarded' ? 'discarded, not sent' : 'waiting for Send, not sent'}]\n${c.draft.text.slice(0, 400)}`
     : c.draft
     ? `[${c.kind === 'reply' ? 'reply' : 'question'} drafted for ${c.draft.to}, not sent${c.state === 'discarded' ? ', discarded' : ''}]\n${c.draft.text.slice(0, 400)}`
-    : `[${c.state === 'proposed' ? 'proposal waiting for Apply' : c.state === 'applied' ? 'applied' : c.state}]\n${c.lines.map(lineText).join('\n')}`);
+    : `[${c.state === 'proposed' ? 'proposal waiting for Apply' : c.state === 'applied' ? (c.appliedAt ? 'proposal they applied with Apply' : 'applied') : c.state}]\n${c.lines.map(lineText).join('\n')}`);
   return [m.text || '(no reply)', ...cards].join('\n');
 }
 
@@ -820,7 +820,7 @@ export const run = internalAction({
             } else {
               const done = await ctx.runMutation(internal.agent.commit, { messageId, calls: batch, cardId: `c${++cards}` });
               world = await ctx.runQuery(internal.agent.world, { today: world.today });
-              result = 'error' in done ? `Error: ${done.error}. Nothing was changed.` : `Applied (${callName(world.me)} sees it with Undo):\n${done.lines.map(lineText).join('\n')}`;
+              result = 'error' in done ? `Error: ${done.error}. Nothing was changed.` : `Applied now, not a proposal: nothing waits for Apply (${callName(world.me)} sees it with Undo):\n${done.lines.map(lineText).join('\n')}`;
             }
           } catch (e) {
             if (!(e instanceof CallError)) throw e;

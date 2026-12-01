@@ -358,6 +358,7 @@ export default {
   'agents.change.discardedTitle': '破棄済み',
   'agents.change.created': '作成しました',
   'agents.change.changed': '変更しました',
+  'agents.change.appliedTitle': '適用しました',
   'agents.change.tasks': { other: '{count} 件のタスク' },
   'agents.change.changes': { other: '{count} 件の変更' },
   'agents.change.subtasks': { other: '{count} 件のサブタスク' },

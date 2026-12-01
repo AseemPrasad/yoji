@@ -1,7 +1,7 @@
 // Changes to Google Calendar events from yoji: shown at once as pending edits, sent to Google through
 // Convex, undoable from the toast or with ⌘Z, and put back with a short error if Google refuses.
 import type { ReactNode } from 'react';
-import { dayLabel, dkey, plusDays, range, shiftDays, trunc } from '../../shared/time';
+import { dayLabel, dayTime, dkey, plusDays, range, shiftDays, trunc } from '../../shared/time';
 import { pushUndoStep } from './data';
 import { atMinute, clearPending, eventLook, eventTitle, getIntegrationsSource, integrationError, NO_TITLE, revertPatch, setPending, type EventPatch, type ExternalEvent, type NewEvent } from './integrationsData';
 import { toast } from './store';
@@ -43,7 +43,7 @@ export function updateEvent(e: ExternalEvent, patch: EventPatch, msg?: ReactNode
 export function moveEvent(e: ExternalEvent, day: string, start: number, end: number): void {
   updateEvent(e, { start: atMinute(day, start), end: atMinute(day, end) }, (
     <>
-      {trunc(eventTitle(e.title), 26)} → <b>{`${dayLabel(day)} ${range(start, end)}`}</b>
+      {trunc(eventTitle(e.title), 26)} → <b>{dayTime(dayLabel(day), range(start, end))}</b>
     </>
   ));
 }
@@ -64,7 +64,7 @@ export function moveEventDays(e: ExternalEvent, n: number): void {
   const min = (d: Date) => d.getHours() * 60 + d.getMinutes();
   updateEvent(e, { start: start.getTime(), end: end.getTime() }, (
     <>
-      {trunc(eventTitle(e.title), 26)} → <b>{`${dayLabel(dkey(start))} ${range(min(start), min(end))}`}</b>
+      {trunc(eventTitle(e.title), 26)} → <b>{dayTime(dayLabel(dkey(start)), range(min(start), min(end)))}</b>
     </>
   ));
 }

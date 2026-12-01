@@ -5,7 +5,7 @@ import type { Op, TaskPatch } from './ops';
 import { overlay } from './overlay';
 import { callName } from './profile';
 import { SEND_MAX } from './slackSend';
-import { addDays, dkey, fromKey, tshort, weekdayMonthDay, weekdayName } from './time';
+import { addDays, dayTime, dkey, fromKey, tshort, weekdayMonthDay, weekdayName } from './time';
 import { promptLanguageLine, type Lang } from './i18n';
 import { alwaysAsks, outbound, safeName, type SourceGuard } from './toolTrust';
 import { PREFIX, SNAME, STATUSES, type ChecklistItem, type Status, type TaskFields, type TaskOwner } from './types';
@@ -655,8 +655,8 @@ export function planCalls(w: World, calls: AgentCall[], skip: string[] = []): Pl
       if (s && solo && s.day === a.day && s.start === time && s.end - s.start === duration) return;
       touch(t);
       plan.items.push({ kind: 'op', op: { kind: 'schedule', id: t._id, day: a.day, time, ...(a.duration !== undefined ? { length: duration } : {}) }, key });
-      const was = s ? `${shortDate(s.day)} ${tshort(s.start)}` : before ? shortDate(before) : 'None';
-      plan.lines.push(fieldLine(key, t, 'Time', was, `${shortDate(a.day)} ${tshort(time)}`));
+      const was = s ? dayTime(shortDate(s.day), tshort(s.start)) : before ? shortDate(before) : 'None';
+      plan.lines.push(fieldLine(key, t, 'Time', was, dayTime(shortDate(a.day), tshort(time))));
       return;
     }
     if (tool === 'addSubtasks' || tool === 'setSubtasks') {

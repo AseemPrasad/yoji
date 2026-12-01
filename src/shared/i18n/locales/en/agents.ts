@@ -356,6 +356,7 @@ export default {
   'agents.change.discardedTitle': 'Discarded',
   'agents.change.created': 'Created',
   'agents.change.changed': 'Changed',
+  'agents.change.appliedTitle': 'Applied',
   'agents.change.tasks': { one: '{count} task', other: '{count} tasks' },
   'agents.change.changes': { one: '{count} change', other: '{count} changes' },
   'agents.change.subtasks': { one: '{count} subtask', other: '{count} subtasks' },

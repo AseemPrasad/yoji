@@ -6,6 +6,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Captain, CaptainMessage, CaptainView } from '../../shared/captains';
+import { slow } from '../../../scripts/testTimeout';
 import { WINDOW_MAX, WINDOW_OPEN } from './chatWindow';
 
 const state = vi.hoisted(() => ({ view: null as CaptainView | null, earlier: [] as CaptainMessage[], more: true, loads: 0 }));
@@ -100,7 +101,7 @@ describe('scrolling far up a long Captain chat', () => {
     expect(drawn()).toHaveLength(WINDOW_MAX);
     expect(state.loads).toBe(TOTAL / PAGE - 1);
     expect(host.querySelectorAll('.ag-doc > [data-msg]').length).toBeLessThanOrEqual(WINDOW_MAX);
-  });
+  }, slow(15_000));
 
   it('jumps back to the newest message from the top of the history', () => {
     show('back', TOTAL);

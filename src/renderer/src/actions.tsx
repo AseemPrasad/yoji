@@ -9,6 +9,7 @@ import {
   addDays,
   day0,
   dayLabel,
+  dayTime,
   dkey,
   dur,
   fromKey,
@@ -377,7 +378,7 @@ export function pickMenu(kind: PickKind): Picker | undefined {
   // when
   const len = blockMode ? b!.end - b!.start : t!.length || 60;
   const apply = (day: string, time: number | null, L?: number | null) => {
-    const msg = to(time != null ? `${dayLabel(day)} ${tshort(time)}` : dayLabel(day));
+    const msg = to(time != null ? dayTime(dayLabel(day), tshort(time)) : dayLabel(day));
     if (blockMode) {
       const s = liveB();
       if (!s) return;
@@ -399,7 +400,7 @@ export function pickMenu(kind: PickKind): Picker | undefined {
           const day = p.day || todayKey(), L = blockMode ? len : p.length || len;
           out.push({
             label:
-              p.time != null ? `${longDate(day)} · ${range(p.time, Math.min(1440, p.time + L))}` : longDate(day),
+              p.time != null ? dayTime(longDate(day), range(p.time, Math.min(1440, p.time + L))) : longDate(day),
             icon: I.enter,
             keys: ['↵'],
             run: () => apply(day, p.time, blockMode ? null : p.length),

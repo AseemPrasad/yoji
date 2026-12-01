@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { parseClock, planSubtaskOn, sessionSuggestions, suggestionNote, typedTask, type Suggestion } from '../../../shared/calendar';
 import { parseLen } from '../../../shared/parse';
-import { dayLabel, dur, longDate, range, blockTime, trunc } from '../../../shared/time';
+import { dayLabel, dayTime, dur, longDate, range, blockTime, trunc } from '../../../shared/time';
 import { idOf, PREFIX, STATUS_KEY, type Task } from '../../../shared/types';
 import { useT } from '../../../shared/i18n/react';
 import { Rich } from './SettingsLanguage';
@@ -196,7 +196,7 @@ export function BlockPop({ id, focus, layerKey }: { id: string; focus?: 'title' 
     void act(
       { kind: 'moveSession', id, day, start, end },
       <>
-        {trunc(getModel().sessionName(s), 26)} → <b>{`${dayLabel(day)} ${range(start, end)}`}</b>
+        {trunc(getModel().sessionName(s), 26)} → <b>{dayTime(dayLabel(day), range(start, end))}</b>
       </>,
     );
   };

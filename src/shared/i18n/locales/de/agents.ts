@@ -358,6 +358,7 @@ export default {
   'agents.change.discardedTitle': 'Verworfen',
   'agents.change.created': 'Erstellt',
   'agents.change.changed': 'Geändert',
+  'agents.change.appliedTitle': 'Angewendet',
   'agents.change.tasks': { one: '{count} Aufgabe', other: '{count} Aufgaben' },
   'agents.change.changes': { one: '{count} Änderung', other: '{count} Änderungen' },
   'agents.change.subtasks': { one: '{count} Unteraufgabe', other: '{count} Unteraufgaben' },

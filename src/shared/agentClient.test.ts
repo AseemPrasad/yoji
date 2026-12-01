@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChangeLine } from './agent';
-import { cardBrief, FOLD_LINES, groupLines, toggleSkip, type AgentCard } from './agentClient';
+import { cardBrief, cardTitle, FOLD_LINES, groupLines, toggleSkip, type AgentCard } from './agentClient';
 import { MARK_PETALS } from './agentMark';
 
 const lines: ChangeLine[] = [
@@ -32,6 +32,21 @@ describe('groupLines', () => {
     expect(g).toHaveLength(1);
     expect(g[0]!.title).toBeUndefined();
     expect(g[0]!.rows).toHaveLength(1);
+  });
+});
+
+describe('cardTitle', () => {
+  const time = [{ key: '0', label: 'YJ-118', task: 't1', text: 'Time', from: 'Tue, Dec 1', to: 'Tue, Dec 1 · 1pm' }];
+  const of = (state: string, more: object = {}) => cardTitle({ id: 'c', kind: 'edit', state, lines: time, ...more } as unknown as AgentCard);
+
+  it('says Changed for a change the agent made straight away, and Proposed while it waits for Apply', () => {
+    expect(of('applied')).toBe('Changed');
+    expect(of('proposed')).toBe('Proposed');
+  });
+
+  it('says Applied once you pressed Apply, so a reply written while it waited still reads true', () => {
+    expect(of('applied', { appliedAt: 1 })).toBe('Applied');
+    expect(of('undone', { appliedAt: 1 })).toBe('Undone');
   });
 });
 

@@ -233,6 +233,7 @@ export function cardTitle(card: AgentCard): string {
   if (card.state === 'proposed') return t('agents.change.proposed');
   if (card.state === 'discarded') return t('agents.change.discardedTitle');
   if (card.state === 'undone') return t('agents.change.undone');
+  if (card.appliedAt) return t('agents.change.appliedTitle');
   return t(creates && creates === card.lines.filter((l) => !l.sub).length ? 'agents.change.created' : 'agents.change.changed');
 }
 

@@ -9,6 +9,7 @@ export default {
   'time.yesterday': 'Ayer',
   'time.at': 'a las {time}',
   'time.onAt': 'el {date} a las {time}',
+  'time.dayTime': '{date} · {time}',
   'time.h': '{h} h',
   'time.m': '{m} min',
   'time.hm': '{h} h {m} min',

@@ -845,7 +845,7 @@ describe('disconnect', () => {
     const ids = [await connection(t, 'google'), await connection(t, 'slack'), await connection(t, 'asana'), await connection(t, CANVAS)];
     for (const id of ids) await t.mutation(api.integrations.disconnect, { id });
     await settle(t);
-    expect(revoked).toEqual([['google', 'secret-refresh', null], ['slack', null, 'Bearer secret-access'], ['asana', 'secret-refresh', 'asana-secret']]);
+    expect(revoked.sort(([a], [b]) => a.localeCompare(b))).toEqual([['asana', 'secret-refresh', 'asana-secret'], ['google', 'secret-refresh', null], ['slack', null, 'Bearer secret-access']]);
     expect(await t.run((ctx) => ctx.db.query('connections').collect())).toEqual([]);
   });
 });

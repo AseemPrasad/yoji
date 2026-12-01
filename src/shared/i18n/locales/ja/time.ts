@@ -9,6 +9,7 @@ export default {
   'time.yesterday': '昨日',
   'time.at': '{time}',
   'time.onAt': '{date} {time}',
+  'time.dayTime': '{date} · {time}',
   'time.h': '{h}時間',
   'time.m': '{m}分',
   'time.hm': '{h}時間{m}分',

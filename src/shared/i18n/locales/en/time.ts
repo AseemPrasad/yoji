@@ -5,6 +5,7 @@ export default {
   'time.yesterday': 'Yesterday',
   'time.at': 'at {time}',
   'time.onAt': 'on {date} at {time}',
+  'time.dayTime': '{date} · {time}',
   'time.h': '{h}h',
   'time.m': '{m}m',
   'time.hm': '{h}h {m}m',

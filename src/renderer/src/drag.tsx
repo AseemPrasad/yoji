@@ -4,7 +4,7 @@
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { snap15, snapEdge, snapMove } from '../../shared/calendar';
 import { t as tr } from '../../shared/i18n';
-import { dayLabel, daysBetween, plusDays, range, trunc, tshort } from '../../shared/time';
+import { dayLabel, dayTime, daysBetween, plusDays, range, trunc, tshort } from '../../shared/time';
 import { closeBlockPop, draftOpen, HOUR, newBlock, openBlockPop, touchDraft } from './actions';
 import { act, getModel } from './data';
 import { moveAllDay, moveEvent, moveEventDays } from './editEvents';
@@ -194,7 +194,7 @@ function onUp() {
     setUI({ sel: { kind: 'block', id: s._id } });
     toast(
       <>
-        {trunc(m.sessionName(s), 26)} → <b>{`${dayLabel(day)} ${range(s.start, s.end)}`}</b>
+        {trunc(m.sessionName(s), 26)} → <b>{dayTime(dayLabel(day), range(s.start, s.end))}</b>
       </>,
       true,
     );
@@ -231,7 +231,7 @@ function onUp() {
     if (s)
       toast(
         <>
-          {trunc(getModel().sessionName(s), 26)} → <b>{`${dayLabel(mv.day)} ${range(mv.start, mv.end)}`}</b>
+          {trunc(getModel().sessionName(s), 26)} → <b>{dayTime(dayLabel(mv.day), range(mv.start, mv.end))}</b>
         </>,
         true,
       );
@@ -252,7 +252,7 @@ function onUp() {
       void act(
         { kind: 'schedule', id: task._id, day: g.day, time: g.start },
         <>
-          <b>{title}</b> → {`${dayLabel(g.day)} ${tshort(g.start)}`}
+          <b>{title}</b> → {dayTime(dayLabel(g.day), tshort(g.start))}
         </>,
       );
     else if (dd)

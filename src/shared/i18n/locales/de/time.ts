@@ -9,6 +9,7 @@ export default {
   'time.yesterday': 'Gestern',
   'time.at': 'um {time}',
   'time.onAt': 'am {date} um {time}',
+  'time.dayTime': '{date} · {time}',
   'time.h': '{h} Std.',
   'time.m': '{m} Min.',
   'time.hm': '{h} Std. {m} Min.',

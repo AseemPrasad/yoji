@@ -101,6 +101,8 @@ export const whenAt = (ms: number, now = Date.now()): string => {
   const d = new Date(ms), time = hm(d.getHours() * 60 + d.getMinutes());
   return dkey(d) === dkey(new Date(now)) ? t('time.at', { time }) : t('time.onAt', { date: monthDay(d), time });
 };
+/** A day and a time of day kept apart, so "Tue, Dec 1" and "1pm" never run together as "Dec 11pm": "Tue, Dec 1 · 1pm". */
+export const dayTime = (date: string, time: string): string => t('time.dayTime', { date, time });
 export const range = (s: number, e: number): string =>
   hour24 ? `${clock(s)} – ${clock(e)}` : mer(s) === mer(e) ? t('time.withPeriod', { time: `${clock(s)} – ${clock(e)}`, period: mer(e) }) : `${hm(s)} – ${hm(e)}`;
 export const tshort = (m: number): string => {

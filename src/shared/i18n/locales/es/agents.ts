@@ -358,6 +358,7 @@ export default {
   'agents.change.discardedTitle': 'Descartado',
   'agents.change.created': 'Creado',
   'agents.change.changed': 'Cambiado',
+  'agents.change.appliedTitle': 'Aplicado',
   'agents.change.tasks': { one: '{count} tarea', other: '{count} tareas' },
   'agents.change.changes': { one: '{count} cambio', other: '{count} cambios' },
   'agents.change.subtasks': { one: '{count} subtarea', other: '{count} subtareas' },

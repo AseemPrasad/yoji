@@ -118,7 +118,9 @@ describe('planCalls', () => {
     const p = planCalls(w, [{ tool: 'scheduleAt', args: { task: 'YJ-27', day: '2026-10-26', time: '12:00' } }]);
     expect(p.items[0]).toMatchObject({ op: { kind: 'schedule', id: 't27', day: '2026-10-26', time: 720 } });
     expect(p.items[0]).not.toMatchObject({ op: { length: expect.anything() } });
-    expect(p.lines[0]).toMatchObject({ text: 'Time', from: 'Tue, Oct 20', to: 'Mon, Oct 26 12pm' });
+    expect(p.lines[0]).toMatchObject({ text: 'Time', from: 'Tue, Oct 20', to: 'Mon, Oct 26 · 12pm' });
+    expect(planCalls(w, [{ tool: 'scheduleAt', args: { task: 'YJ-27', day: '2026-12-01', time: '13:00' } }]).lines[0]).toMatchObject({ text: 'Time', to: 'Tue, Dec 1 · 1pm' });
+    expect(planCalls(w, [{ tool: 'scheduleAt', args: { task: 'YJ-31', day: '2026-12-01', time: '13:00' } }]).lines[0]).toMatchObject({ text: 'Time', from: expect.stringMatching(/^\w{3}, \w{3} \d+ · \d+(:\d\d)?[ap]m$/), to: 'Tue, Dec 1 · 1pm' });
     expect(needsApproval(p, false)).toBe(false);
     const moved = planCalls(w, [{ tool: 'scheduleAt', args: { task: 'YJ-31', day: '2026-10-26', time: '2:00 PM', duration: 45 } }]);
     expect(moved.items[0]).toMatchObject({ op: { kind: 'schedule', id: 't31', day: '2026-10-26', time: 840, length: 45 } });

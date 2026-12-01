@@ -66,6 +66,8 @@ export const agentCard = v.object({
   error: v.optional(v.string()),
   /** How many of the reply's steps came before this card, so the apps list it where it happened among them. */
   after: v.optional(v.number()),
+  /** When you pressed Apply on this proposal. A change the agent made straight away has none. */
+  appliedAt: v.optional(v.number()),
 });
 
 export const agentContext = v.object({

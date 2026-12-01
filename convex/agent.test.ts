@@ -189,7 +189,10 @@ describe('yoji Agent', () => {
       '{"reply": "YJ-1 is on Monday at 12."}',
     );
     const { reply, messageId } = await ask(t, 'put orbit on monday at noon');
-    expect(reply.cards[0]).toMatchObject({ state: 'applied', undoable: true, lines: [{ label: 'YJ-1', text: 'Time', to: 'Mon, Oct 26 12pm' }] });
+    expect(reply.cards[0]).toMatchObject({ state: 'applied', undoable: true, lines: [{ label: 'YJ-1', text: 'Time', to: 'Mon, Oct 26 · 12pm' }] });
+    expect(reply.cards[0].appliedAt).toBeUndefined();
+    const { generate } = await import('./ai');
+    expect(vi.mocked(generate).mock.calls.at(-1)![1].at(-1)!.content).toContain('Applied now, not a proposal: nothing waits for Apply');
     const s = await snap();
     const task = s.tasks.find((x) => x.num === 1)!;
     expect(task.day).toBeUndefined();
@@ -200,6 +203,30 @@ describe('yoji Agent', () => {
     expect(restored).toMatchObject({ day: '2026-10-20' });
     expect(restored.sessionId).toBeUndefined();
     expect(back.sessions).toHaveLength(0);
+    vi.useRealTimers();
+  });
+
+  it('proposes a time block, and once Apply is pressed the card reads Applied and the next turn knows it was applied', async () => {
+    vi.useFakeTimers();
+    const { t, snap } = await setup();
+    const { generate } = await import('./ai');
+    replies.push(
+      '{"propose": true, "calls": [{"tool": "scheduleAt", "args": {"task": "YJ-1", "day": "2026-12-01", "time": "13:00", "duration": 120}}]}',
+      '{"reply": "I proposed a 2 hour block on Tue Dec 1 at 1pm. It waits for you to press Apply."}',
+    );
+    const { reply, messageId, chatId } = await ask(t, 'block 2 hours for orbit on dec 1 at 1pm');
+    expect(reply.cards[0]).toMatchObject({ state: 'proposed', lines: [{ label: 'YJ-1', text: 'Time', from: 'Tue, Oct 20', to: 'Tue, Dec 1 · 1pm' }] });
+    expect(reply.cards[0].appliedAt).toBeUndefined();
+    expect(vi.mocked(generate).mock.calls.at(-1)![1].at(-1)!.content).toContain('not applied');
+    expect((await snap()).sessions).toHaveLength(0);
+    expect(await t.mutation(api.agent.applyCard, { messageId, cardId: reply.cards[0].id, skip: [] })).toEqual({ ok: true });
+    const applied = (await t.query(api.agent.messages, { chatId })).find((m) => m._id === messageId)!.cards[0];
+    expect(applied).toMatchObject({ state: 'applied', undoable: true, after: reply.cards[0].after, appliedAt: expect.any(Number), lines: [{ text: 'Time', to: 'Tue, Dec 1 · 1pm' }] });
+    expect((await snap()).sessions).toEqual([expect.objectContaining({ day: '2026-12-01', start: 780, end: 900 })]);
+    await ask(t, 'thanks', chatId);
+    const past = vi.mocked(generate).mock.calls.at(-1)![1].find((m) => m.role === 'assistant')!.content;
+    expect(past).toContain('[proposal they applied with Apply]');
+    expect(past).not.toContain('proposal waiting for Apply');
     vi.useRealTimers();
   });
 

@@ -10,6 +10,7 @@ export default {
   'time.yesterday': 'Hier',
   'time.at': 'à {time}',
   'time.onAt': 'le {date} à {time}',
+  'time.dayTime': '{date} · {time}',
   'time.h': '{h} h',
   'time.m': '{m} min',
   'time.hm': '{h} h {m} min',

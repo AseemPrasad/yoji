@@ -20,6 +20,7 @@ import {
   useCapyModelsFrom,
   useModelDefaultsFrom,
   useAgentConnectionsFrom,
+  useCapyWebFrom,
   useCaptainsFrom,
   useFlightFrom,
   useInboxFrom,
@@ -78,6 +79,8 @@ export const useInboxUnread = (): number => useInboxUnreadFrom(useIntegrationsSo
 export const useCaptains = (onScreen: boolean) => useCaptainsFrom(useIntegrationsSource(), onScreen, 'agents');
 /** The agents you've connected, with what each can do; null until the backend answers. */
 export const useAgentConnections = () => useAgentConnectionsFrom(useIntegrationsSource());
+/** Points Capy links at the Capy server the connection was saved with (useCapyWebFrom); App calls it once. */
+export const useCapyWeb = () => useCapyWebFrom(useIntegrationsSource());
 /** What your Captains' crews have in flight, reread every 20 seconds while `open` and the app is visible. */
 export const useFlight = (open: boolean) => useFlightFrom(useIntegrationsSource(), open, 'agents');
 export const useCaptain = (id: string, onScreen?: boolean, landing?: PendingCaptainSend | null) => useCaptainFrom(useIntegrationsSource(), id, onScreen, landing);

@@ -4,6 +4,7 @@ import { ConvexError } from 'convex/values';
 import type { AgentAdapter, AgentCapabilities, AgentConn, AgentEvent, AgentThreadState, AgentThreadStatus } from '../../src/shared/agentAdapter';
 import type { CapyAsk } from '../../src/shared/captains';
 import { CAPY_WEB } from '../../src/shared/config';
+import type { CapyServer } from '../../src/shared/capyServer';
 import { UPLOAD_MAX, uploadType } from '../../src/shared/uploads';
 import { capyApi } from '../config';
 import { fetchText, MB } from '../net';
@@ -12,7 +13,8 @@ import { internal } from '../_generated/api';
 import type { ActionCtx, QueryCtx } from '../_generated/server';
 import { openToken } from '../tokens';
 
-export type CapyConfig = Record<string, never>;
+/** The Capy server the key was saved for (src/shared/capyServer.ts); absent, Capy's own (capyApi, CAPY_WEB). */
+export type CapyConfig = { server?: CapyServer };
 
 export type CapyConn = AgentConn<CapyConfig>;
 
@@ -23,30 +25,54 @@ export async function capyConnected(ctx: QueryCtx): Promise<boolean> {
   return !!(await capyRowOf(ctx))?.secret;
 }
 
-/** Capy's row with its sealed key, as actions read it; null before Capy was ever connected. */
-export type CapyRow = { _id: string; secret?: string } | null;
+/** Capy's row with its sealed key and its Capy server if one is set, as actions read it; null before Capy was ever connected. */
+export type CapyRow = { _id: string; secret?: string; server?: CapyServer } | null;
 
 export async function capyRowData(ctx: QueryCtx): Promise<CapyRow> {
   const row = await capyRowOf(ctx);
-  return row ? (row.secret ? { _id: row._id, secret: row.secret } : { _id: row._id }) : null;
+  return row ? { _id: row._id, ...(row.secret ? { secret: row.secret } : {}), ...(row.server ? { server: row.server } : {}) } : null;
 }
 
-/** The Capy connection from its row, key opened: the key you saved in Settings → Agents. */
+/**
+ * What yoji seals for a key: the key alone for Capy's own servers, as it always has, or the Capy server's API address,
+ * a newline and the key when one is set. A key has no whitespace (agents:connectCapy), so the two never mix up.
+ */
+export const capyKeyToSeal = (key: string, server?: CapyServer): string => (server ? `${server.api}\n${key}` : key);
+
+export const CAPY_SERVER_MOVED = 'The Capy server changed after this key was saved. Add the key again in Settings → Agents.';
+
+/**
+ * The Capy connection from its row, key opened: the key you saved in Settings → Agents. A key sealed with a Capy server
+ * goes only to that server's API: the row's plain server must name the same API, or the key isn't used at all, so a
+ * changed row can't send it anywhere else without the key being entered again.
+ */
 export async function capyConnOf(row: CapyRow): Promise<CapyConn> {
-  const secret = row?.secret ? await openToken(row.secret, { table: 'agentConnections', field: 'secret', id: row._id }) : undefined;
-  return { id: 'capy', kind: 'capy', label: 'Capy', config: {}, ...(secret ? { secret } : {}) };
+  const opened = row?.secret ? await openToken(row.secret, { table: 'agentConnections', field: 'secret', id: row._id }) : undefined;
+  const cut = opened?.indexOf('\n') ?? -1, sealedApi = cut < 0 ? undefined : opened!.slice(0, cut), secret = cut < 0 ? opened : opened!.slice(cut + 1);
+  if (opened && sealedApi !== row?.server?.api) throw new ConvexError(CAPY_SERVER_MOVED);
+  return { id: 'capy', kind: 'capy', label: 'Capy', config: row?.server ? { server: row.server } : {}, ...(secret ? { secret } : {}) };
 }
 
 /** The Capy connection for an internal action, which reads the row itself; a userAction gets it from capy.ts capyAction. */
 export const capyConn = async (ctx: Pick<ActionCtx, 'runQuery'>): Promise<CapyConn> => capyConnOf(await ctx.runQuery(internal.agents.capyRow, {}));
 
 /**
+ * The Capy API a connection's calls go to: its Capy server's, set in Settings → Agents; else CAPY_API_URL on the
+ * deployment; else Capy's own (convex/config.ts capyApi).
+ */
+export const capyApiOf = (conn: Pick<AgentConn<CapyConfig>, 'config'>): string => conn.config.server?.api ?? capyApi();
+
+/** The Capy web app a connection's Captain avatars come from: its Capy server's, else CAPY_WEB. */
+export const capyWebOf = (conn: Pick<AgentConn<CapyConfig>, 'config'>): string => conn.config.server?.web ?? CAPY_WEB;
+
+/**
  * One Capy REST call with the connection's key, within net.ts's limits: a redirect is an error, so the key never follows
- * one. Capy's refusals become errors the apps show as they are.
+ * one. A Capy server set in Settings is a URL a user gave, so it's checked as one too (public and https). Capy's
+ * refusals become errors the apps show as they are.
  */
 export async function capyRequest<T>(conn: AgentConn<CapyConfig>, path: string, init: RequestInit = {}): Promise<T> {
   if (!conn.secret) throw new ConvexError('Capy isn’t connected yet');
-  const { res, text } = await fetchText(`${capyApi()}${path}`, { ...init, headers: { Authorization: `Bearer ${conn.secret}`, 'Content-Type': 'application/json', ...(init.headers as Record<string, string> | undefined) } }, { name: 'Capy', timeoutMs: 30_000, maxBytes: 16 * MB }).catch((e: unknown) => {
+  const { res, text } = await fetchText(`${capyApiOf(conn)}${path}`, { ...init, headers: { Authorization: `Bearer ${conn.secret}`, 'Content-Type': 'application/json', ...(init.headers as Record<string, string> | undefined) } }, { name: 'Capy', timeoutMs: 30_000, maxBytes: 16 * MB, ...(conn.config.server ? { userUrl: true } : {}) }).catch((e: unknown) => {
     throw e instanceof ProviderError ? new ConvexError(e.message) : e;
   });
   if (res.status === 401) throw new ConvexError('Capy turned the API key down; add a new one');
@@ -65,8 +91,9 @@ const STATUSES: AgentThreadStatus[] = ['working', 'waiting', 'idle', 'failed', '
 
 export const captainStatus = (c: Pick<RawCaptain, 'archived' | 'status'>): AgentThreadStatus => (c.archived ? 'archived' : STATUSES.includes(c.status as AgentThreadStatus) ? (c.status as AgentThreadStatus) : 'idle');
 
-export const captainAvatar = (c: Pick<RawCaptain, 'avatar'>): { image: string } | { emoji: string } =>
-  c.avatar?.image ? { image: c.avatar.image } : c.avatar?.kind === 'emoji' && c.avatar.value ? { emoji: c.avatar.value } : { image: `${CAPY_WEB}/avatars/${/^[\w-]+$/.test(c.avatar?.value ?? '') ? c.avatar!.value : 'capy-avatar-1'}.png` };
+/** A Captain's face: its own image or emoji, else one of Capy's stock avatars on `web`, the connection's Capy web app (capyWebOf). */
+export const captainAvatar = (c: Pick<RawCaptain, 'avatar'>, web = CAPY_WEB): { image: string } | { emoji: string } =>
+  c.avatar?.image ? { image: c.avatar.image } : c.avatar?.kind === 'emoji' && c.avatar.value ? { emoji: c.avatar.value } : { image: `${web}/avatars/${/^[\w-]+$/.test(c.avatar?.value ?? '') ? c.avatar!.value : 'capy-avatar-1'}.png` };
 
 export const captainName = (c: Pick<RawCaptain, 'name' | 'title'>): string => c.name || c.title || 'Captain';
 
@@ -110,7 +137,7 @@ export const capyAdapter: AgentAdapter<CapyConfig> = {
       ...(c.needsYou && c.ask?.text ? { ask: c.ask.text } : {}),
       unread: c.hasUnreads,
       lastActivityAt: Date.parse(c.lastActivityAt) || 0,
-      avatar: captainAvatar(c),
+      avatar: captainAvatar(c, capyWebOf(conn)),
       color: c.avatar?.background ?? '#5AAB6B',
     }));
     return { threads, events: [] };

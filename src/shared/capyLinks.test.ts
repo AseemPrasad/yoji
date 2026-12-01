@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CAPY_API_SETTINGS, CAPY_THREADS, capyCodeOf, capyCodePage, capyCodeUrl, capyIssueUrl, capyPage } from './capyLinks';
+import { capyApiSettings, capyThreads, capyCodeOf, capyCodePage, capyCodeUrl, capyIssueUrl, capyPage } from './capyLinks';
 import { parseMarkdown, type Block } from './markdown';
 import { withRefs } from './refs';
 
@@ -25,7 +25,7 @@ describe('Capy links in agent text', () => {
       ['Captain code ORB-4', 'https://capy.ai/threads?code=ORB-4', 'https://capy.ai/thread/jam_01KCAPTAIN'],
       ['thread code HAL-4495', 'https://capy.ai/threads?code=HAL-4495', 'https://capy.ai/thread/jam_01KCREW'],
       ['issue code LUM-7302', 'https://capy.ai/threads?code=LUM-7302', 'https://capy.ai/issues/LUM-7302'],
-      ['unknown code ZZZ-1', 'https://capy.ai/threads?code=ZZZ-1', CAPY_THREADS],
+      ['unknown code ZZZ-1', 'https://capy.ai/threads?code=ZZZ-1', capyThreads()],
       ['PR #244', 'https://github.com/lumen/site/pull/244', 'https://github.com/lumen/site/pull/244'],
       ['commit b7ec2a8', 'https://github.com/lumen/site/commit/b7ec2a8', 'https://github.com/lumen/site/commit/b7ec2a8'],
       ['URL https://capy.ai/thread/jam_01KX', 'https://capy.ai/thread/jam_01KX', 'https://capy.ai/thread/jam_01KX'],
@@ -75,26 +75,26 @@ describe('capyCodePage', () => {
     const resolve = vi.fn(async (c: string) => (c === 'ORB-901' ? { thread: 'jam_901' } : null));
     expect(await capyCodePage('ORB-901', resolve)).toBe('https://capy.ai/thread/jam_901');
     expect(await capyCodePage('ORB-901', resolve)).toBe('https://capy.ai/thread/jam_901');
-    expect(await capyCodePage('NOPE-902', resolve)).toBe(CAPY_THREADS);
-    expect(await capyCodePage('NOPE-902', resolve)).toBe(CAPY_THREADS);
+    expect(await capyCodePage('NOPE-902', resolve)).toBe(capyThreads());
+    expect(await capyCodePage('NOPE-902', resolve)).toBe(capyThreads());
     expect(resolve).toHaveBeenCalledTimes(2);
   });
 
   it('opens the threads list when the ask fails, and asks again next time', async () => {
     const resolve = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ issue: 'LUM-903' });
-    expect(await capyCodePage('LUM-903', resolve)).toBe(CAPY_THREADS);
+    expect(await capyCodePage('LUM-903', resolve)).toBe(capyThreads());
     expect(await capyCodePage('LUM-903', resolve)).toBe('https://capy.ai/issues/LUM-903');
     expect(resolve).toHaveBeenCalledTimes(2);
   });
 
   it('opens the threads list without asking before yoji is connected', async () => {
-    expect(await capyCodePage('ORB-904', undefined)).toBe(CAPY_THREADS);
+    expect(await capyCodePage('ORB-904', undefined)).toBe(capyThreads());
   });
 });
 
 describe('Capy API settings', () => {
   // Capy mints keys only under Settings → API (docs.capy.ai/api-reference/authentication), at capy.ai/settings/api.
   it('opens the page where Capy creates API keys', () => {
-    expect(CAPY_API_SETTINGS).toBe('https://capy.ai/settings/api');
+    expect(capyApiSettings()).toBe('https://capy.ai/settings/api');
   });
 });

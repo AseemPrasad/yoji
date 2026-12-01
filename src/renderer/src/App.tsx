@@ -42,7 +42,7 @@ import { AgentPanel, AgentPill } from './AgentPanel';
 import { InFlight, useFlightRoom } from './InFlight';
 import { listWidth } from './ListRail';
 import { AgentColumn, agentWidth } from './AgentColumn';
-import { useAgentConnections, useDraftSync, useForeground, useIntegrations, useResumeSends, useSharedPrefs } from './integrationsData';
+import { useAgentConnections, useCapyWeb, useDraftSync, useForeground, useIntegrations, useResumeSends, useSharedPrefs } from './integrationsData';
 import { selfAvatars } from '../../shared/integrations';
 import { offersWorkItems } from '../../shared/agentAdapter';
 import { ConnectionLine } from './Connection';
@@ -73,6 +73,7 @@ export function App(): ReactElement {
   }, [faces]);
   useEffect(() => trackAgentTabs(), []);
   useEffect(() => trackAgentChips(), []);
+  useCapyWeb();
   const flightOffered = offersWorkItems(useAgentConnections()), flight = ui.flight && ui.flightOffered;
   useEffect(() => {
     if (flightOffered !== getUI().flightOffered) setUI({ flightOffered });

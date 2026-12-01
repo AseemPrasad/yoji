@@ -14,6 +14,8 @@ import { FLIGHT_REFRESH, flightMessage, nextLeave, TASKS_UNREAD, withLeaving, ty
 import type { DraftEdit, DraftRow, DraftSync } from './draftSync';
 import type { ItemReaction } from './inboxReactions';
 import type { AgentConnection } from './agentAdapter';
+import type { CapyServer } from './capyServer';
+import { setCapyWeb } from './config';
 import type { StartArgs, StartResult, UploadArgs, UploadResult } from './newChat';
 import { byStartThenLongest } from './layout';
 import type { CapyModelList, ModelChoice, ModelDefaults } from './capyModels';
@@ -225,7 +227,7 @@ const refs = {
   pinChat: makeFunctionReference<'mutation', ChatRef & { pinned: boolean }, null>('agents:pin'),
   linkChat: makeFunctionReference<'mutation', ChatRef & { taskId: string | null }, null>('agents:setTask'),
   startConnect: makeFunctionReference<'mutation', { provider: Provider }, { url: string }>('integrations:startConnect'),
-  connectCapy: makeFunctionReference<'action', { apiKey: string }, null>('agents:connectCapy'),
+  connectCapy: makeFunctionReference<'action', { apiKey: string; server?: CapyServer }, null>('agents:connectCapy'),
   disconnectCapy: makeFunctionReference<'mutation', NoArgs, null>('agents:disconnectCapy'),
   disconnect: makeFunctionReference<'mutation', { id: string }, unknown>('integrations:disconnect'),
   setCalendar: makeFunctionReference<'mutation', { id: string; enabled?: boolean; color?: string }, unknown>('integrations:setCalendar'),
@@ -330,7 +332,8 @@ export interface IntegrationsSource {
   /** Asks the backend for the provider's authorize URL and opens it with the app's `open`. */
   startConnect(provider: Provider): Promise<string>;
   /** Connects Capy with an API key, which the backend checks with Capy and stores encrypted (Settings → Agents). */
-  connectCapy(apiKey: string): Promise<unknown>;
+  /** `server`: the Capy server from Settings → Agents → Capy → Advanced, sent only when one is set (src/shared/capyServer.ts). */
+  connectCapy(apiKey: string, server?: CapyServer): Promise<unknown>;
   disconnectCapy(): Promise<unknown>;
   disconnect(id: string): Promise<unknown>;
   setCalendar(id: string, patch: { enabled?: boolean; color?: string }): Promise<unknown>;
@@ -661,7 +664,7 @@ export function connectIntegrations(url: string, open: (url: string) => unknown)
       subscribe(sendable(args));
       return () => off();
     },
-    connectCapy: (apiKey) => client.action(refs.connectCapy, { apiKey }),
+    connectCapy: (apiKey, server) => client.action(refs.connectCapy, server ? { apiKey, server } : { apiKey }),
     disconnectCapy: () => client.mutation(refs.disconnectCapy, {}),
     startConnect: async (provider) => {
       const { url: authorize } = await client.mutation(refs.startConnect, { provider });
@@ -1042,6 +1045,15 @@ export function clearCaptainFrom(source: IntegrationsSource, captain: Captain, c
  */
 export function useAgentConnectionsFrom(source: IntegrationsSource | null): AgentConnection[] | null {
   return useWatch<AgentConnection[]>(source, 'agents:connections', {}).value ?? null;
+}
+
+/**
+ * Points this app's Capy links (capyWeb) at the Capy server the connection was saved with, or at capy.ai with none,
+ * once the connections list arrives. Each app calls it at its root, so every link built after that uses the server.
+ */
+export function useCapyWebFrom(source: IntegrationsSource | null): void {
+  const connections = useAgentConnectionsFrom(source);
+  if (connections) setCapyWeb(connections.find((c) => c.kind === 'capy')?.server?.web);
 }
 
 /**

@@ -8,7 +8,7 @@
 // The Mac and phone apps share this file.
 import { driveRef } from './ask';
 import type { CaptainAttachment, CaptainMessage } from './captains';
-import { CAPY_WEB } from './config';
+import { capyWeb } from './config';
 import { parseMarkdown, type Block, type Inline } from './markdown';
 
 /** A drive file the chat knows of: where it lives in Capy Drive, and its copy on a message when a Captain delivered it. A folder's path ends in a slash. */
@@ -195,28 +195,30 @@ type Named = { id: string; name: string };
  * Captain's in that Captain's file pane when `captains` has it, and anything else on the Drive page.
  */
 export function driveFileUrl(f: Pick<DriveFile, 'location' | 'path'>, captains: readonly Named[] = [], projects: readonly Named[] = []): string {
-  if (!f.location || !f.path) return `${CAPY_WEB}/drive`;
+  const web = capyWeb();
+  if (!f.location || !f.path) return `${web}/drive`;
   const file = encodeURIComponent(f.path), loc = f.location.toLowerCase();
-  if (loc.startsWith('user-')) return `${CAPY_WEB}/drive/personal?file=${file}`;
-  if (loc.startsWith('org-')) return `${CAPY_WEB}/drive/organization?file=${file}`;
+  if (loc.startsWith('user-')) return `${web}/drive/personal?file=${file}`;
+  if (loc.startsWith('org-')) return `${web}/drive/organization?file=${file}`;
   const mine = projects.find((p) => loc.startsWith(`project-user-${slug(p.name)}-`));
-  if (mine) return `${CAPY_WEB}/project/${encodeURIComponent(mine.id)}/drive/personal?file=${file}`;
+  if (mine) return `${web}/project/${encodeURIComponent(mine.id)}/drive/personal?file=${file}`;
   const shared = projects.find((p) => loc === `project-${slug(p.name)}`);
-  if (shared) return `${CAPY_WEB}/project/${encodeURIComponent(shared.id)}/drive/shared?file=${file}`;
+  if (shared) return `${web}/project/${encodeURIComponent(shared.id)}/drive/shared?file=${file}`;
   const captain = loc.startsWith('captain-') ? captains.find((c) => `captain-${slug(c.name)}` === loc) : undefined;
-  if (captain) return `${CAPY_WEB}/thread/${encodeURIComponent(captain.id)}?pane=${encodeURIComponent(`drive-file:${f.path}`)}`;
-  return `${CAPY_WEB}/drive`;
+  if (captain) return `${web}/thread/${encodeURIComponent(captain.id)}?pane=${encodeURIComponent(`drive-file:${f.path}`)}`;
+  return `${web}/drive`;
 }
 
-let projectList: Promise<Named[]> | null = null;
+let projectList: { web: string; list: Promise<Named[]> } | null = null;
 /**
  * driveFileUrl for a file yoji opens: Capy's projects are asked for (capy:projects) only to open a project drive, once a
- * session; a failed ask opens the Drive page this time and asks again next time.
+ * session for each Capy server; a failed ask opens the Drive page this time and asks again next time.
  */
 export async function openDriveUrl(f: Pick<DriveFile, 'location' | 'path'>, captains: readonly Named[], source: { capyProjects?: () => Promise<Named[]> } | null | undefined): Promise<string> {
   if (!f.location?.toLowerCase().startsWith('project-') || !source?.capyProjects) return driveFileUrl(f, captains);
-  projectList ??= source.capyProjects().catch(() => ((projectList = null), []));
-  return driveFileUrl(f, captains, await projectList);
+  const web = capyWeb();
+  if (projectList?.web !== web) projectList = { web, list: source.capyProjects().catch(() => ((projectList = null), [])) };
+  return driveFileUrl(f, captains, await projectList.list);
 }
 
 /**

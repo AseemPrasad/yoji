@@ -307,6 +307,11 @@ export const agentConnectionFields = {
   local: v.optional(v.object({ agent: v.union(v.literal('claude'), v.literal('codex')), cwd: v.optional(v.string()) })),
   remote: v.optional(v.object({ url: v.string() })),
   cursor: v.optional(v.object({ repo: v.optional(v.string()), ref: v.optional(v.string()) })),
+  /**
+   * Capy only, and only when set in Settings → Agents → Capy → Advanced: a Capy server other than Capy's own
+   * (src/shared/capyServer.ts). Absent on every connection made without it, which talks to Capy's own as it always has.
+   */
+  server: v.optional(v.object({ web: v.string(), api: v.string() })),
   status: v.union(v.literal('active'), v.literal('error')),
   error: v.optional(v.string()),
   createdAt: v.number(),

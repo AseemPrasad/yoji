@@ -16,7 +16,7 @@ import { checkPulls } from './pulls';
 import { appTier } from './presence';
 import { generate } from './ai';
 import { LANGUAGE_ENGLISH } from '../src/shared/i18n';
-import { capyAdapter, capyConn, capyConnOf, capyConnected, type CapyRow, capyRequest, type CapyConn, captainAvatar, captainName, captainStatus, transcript as readTranscript, type RawCaptain as Raw, type TranscriptItem as Item, type TranscriptPage as Page } from './adapters/capy';
+import { capyAdapter, capyConn, capyConnOf, capyConnected, capyWebOf, type CapyRow, capyRequest, type CapyConn, captainAvatar, captainName, captainStatus, transcript as readTranscript, type RawCaptain as Raw, type TranscriptItem as Item, type TranscriptPage as Page } from './adapters/capy';
 import { CAPY_CONNECTION, captainThread, crewThread, issueItem, issueTruths, syncCapyThreads, syncCapyWorkItems } from './agentTables';
 import { briefLine, CREW_IDLE, crewListed, listedState, TASKS_UNREAD, threadShown, waitCall, waitReason, type CrewIssue, type FlightHide, type FlightIssue, type FlightThread, type IssueMeta, type IssueState } from '../src/shared/inFlight';
 
@@ -37,11 +37,12 @@ export function capyAction<A extends PropertyValidators, R>(def: { args: A; hand
   return userAction<A, R, CapyRow>({ args: def.args, load: capyLoad(), handler: async (ctx, args, row) => def.handler(ctx, args, await capyConnOf(row)) });
 }
 
-const captain = (c: Raw): Captain => ({
+/** A Captain as the apps show it; `web` is the connection's Capy web app (capyWebOf), where stock avatars live. */
+const captain = (c: Raw, web: string): Captain => ({
   id: c.id,
   name: captainName(c),
   color: c.avatar?.background ?? '#5AAB6B',
-  avatar: captainAvatar(c),
+  avatar: captainAvatar(c, web),
   status: captainStatus(c),
   needsYou: c.needsYou,
   crewNeedsYou: c.crewNeedsYou ?? 0,
@@ -113,7 +114,7 @@ async function withAsks(ctx: ActionCtx, conn: CapyConn, items: Raw[], crews: Map
     const r = word(id);
     if (r && !askAnswered(r) && !r.acked) asks.set(id, { ...r, acked: true });
   }
-  const list = items.map(captain).map((c) => {
+  const list = items.map((c) => captain(c, capyWebOf(conn))).map((c) => {
     const crew = crews.get(c.id);
     return crew ? { ...c, crewNeedsYou: crew.filter((t) => crewWaitsOnYou(t) && !askOff(word(t.id))).length } : c;
   });
@@ -916,7 +917,7 @@ async function senderFaces(ctx: ActionCtx, conn: CapyConn, ids: string[]): Promi
     ids.filter((t) => !mine.has(t) && !stored.get(t)?.faced).map(async (t): Promise<SenderRow | null> => {
       const cap = await capy<Raw>(conn, `/captains/${t}`).catch(() => null);
       if (cap) {
-        const c = captain(cap);
+        const c = captain(cap, capyWebOf(conn));
         return { threadId: t, title: c.name, color: c.color, avatar: c.avatar, faced: true };
       }
       const title = stored.get(t)?.title ?? (await capy<{ title?: string | null }>(conn, `/threads/${t}`).then((r) => r.title || 'Another agent', () => null));
@@ -1146,7 +1147,7 @@ export const view = capyAction({
       console.info(`yoji: ${raw.name || id} (${id}) needs you, and its newest message ${asked.id} carries no card, so the reply box shows under it; ${open} open ${open === 1 ? 'card' : 'cards'} above.`);
     }
     return {
-      captain: { ...captain(raw), crewNeedsYou: crew.filter((t) => !asks.get(t.id)?.acked).length, ...answered },
+      captain: { ...captain(raw, capyWebOf(conn)), crewNeedsYou: crew.filter((t) => !asks.get(t.id)?.acked).length, ...answered },
       needs: needsYouLines(digest.markdown ?? ''),
       crew: crew.map((t): CaptainView['crew'][number] => {
         const form = liveForm(t);

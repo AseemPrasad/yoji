@@ -18,6 +18,19 @@ To connect Capy:
 
 `CAPY_API_URL` points yoji at a Capy API other than `https://api.capy.ai/api/v1`. Most people never set it.
 
+#### A non-production Capy server
+
+Most people skip this. Settings → Agents → Capy → **Advanced** has a **Capy server** for a Capy environment other than production, such as a staging Capy. It's closed and empty by default, and while it's empty yoji talks to Capy exactly as it always has.
+
+- It takes two `https://` addresses, both or neither: the **web address** (for example `https://capy.example.com`), where Capy pages, links and stock Captain avatars come from, and the **API address** (for example `https://api.capy.example.com/api/v1`). Capy documents only production's pair, and its API moved off the web address once already, so yoji doesn't guess one from the other.
+- The server is saved with the key. Changing it needs the key again, and a key made on one Capy is turned down by any other, so the error names the server that refused it.
+- yoji seals the server's API address inside the encrypted key (`convex/adapters/capy.ts`). If the stored server ever stops matching it, yoji refuses to use the key instead of sending it anywhere else, until you enter it again.
+- Links to threads, issues, Drive and Capy's settings open on the web address in both apps. Links on `capy.ai` still open from chat text too.
+- The phone app has no Capy key settings. It follows the server saved from the Mac.
+- Sending a file to a Captain from the Mac works only if that Capy hands out upload links on Capy's own file bucket, because the Mac sends files only to upload hosts it knows (`src/main/guard.ts`). The phone app has no such list.
+
+Which API yoji calls: the Capy server's API address when one is set; otherwise `CAPY_API_URL`; otherwise `https://api.capy.ai/api/v1`.
+
 Capy has no push, so yoji polls it. The poll runs only while a yoji app is open, and stops while nothing is listening. A message you send from yoji is a normal message in the Captain's Capy thread.
 
 ### Model providers

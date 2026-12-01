@@ -10,7 +10,8 @@ import { toast, useUI } from '../store';
 import { ConfirmDisconnect, PROVIDERS, ProviderCard } from './SettingsIntegrations';
 import './SettingsIntegrations.css';
 import { CANVAS, CANVAS_NAME } from '../../../shared/canvasAgent';
-import { CAPY_API_SETTINGS } from '../../../shared/capyLinks';
+import { capyApiSettings } from '../../../shared/capyLinks';
+import { capyServerOf, type CapyServerProblem } from '../../../shared/capyServer';
 import type { Key } from '../../../shared/i18n';
 import { useT } from '../../../shared/i18n/react';
 
@@ -143,21 +144,51 @@ function CapyDisconnect({ source }: { source: IntegrationsSource }): ReactElemen
   );
 }
 
-/** The key field: to connect Capy, or to replace a key you saved. */
+const SERVER_PROBLEMS: Record<CapyServerProblem, Key> = { both: 'settings.agents.capyServerBoth', https: 'settings.agents.capyServerHttps', web: 'settings.agents.capyServerWebPath' };
+
+/**
+ * The key field: to connect Capy, or to replace a key you saved. Under Advanced, closed and empty unless a Capy server
+ * is in use, are the two addresses of a non-production Capy (src/shared/capyServer.ts). They go with the key, so a new
+ * server always takes a key again; left empty, the key goes to Capy's own exactly as before.
+ */
 function CapyKey({ capy, source }: { capy: AgentConnection | undefined; source: IntegrationsSource | null }): ReactElement {
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
+  const saved = capy?.server;
+  const [advanced, setAdvanced] = useState(!!saved);
+  const [web, setWeb] = useState(saved?.web ?? '');
+  const [api, setApi] = useState(saved?.api ?? '');
+  const [problem, setProblem] = useState<string | null>(null);
   const t = useT();
+  useEffect(() => {
+    setWeb(saved?.web ?? '');
+    setApi(saved?.api ?? '');
+    if (saved) setAdvanced(true);
+  }, [saved?.web, saved?.api]);
   const save = () => {
     if (!source || !key.trim() || busy) return;
+    const checked = capyServerOf(web, api);
+    if ('problem' in checked) {
+      setAdvanced(true);
+      return setProblem(t(SERVER_PROBLEMS[checked.problem]));
+    }
+    setProblem(null);
     setBusy(true);
-    source.connectCapy(key).then(
+    source.connectCapy(key, checked.server ?? undefined).then(
       () => {
         setKey('');
         toast(capy ? t('settings.agents.savedKey') : t('settings.connectedName', { name: 'Capy' }), false, 'success');
       },
-      (e: unknown) => toast(integrationError(e), false, 'error'),
+      (e: unknown) => {
+        if (!checked.server) return toast(integrationError(e), false, 'error');
+        setAdvanced(true);
+        setProblem(integrationError(e));
+      },
     ).finally(() => setBusy(false));
+  };
+  const typed = (set: (v: string) => void) => (v: string) => {
+    set(v);
+    setProblem(null);
   };
   return (
     <>
@@ -178,6 +209,28 @@ function CapyKey({ capy, source }: { capy: AgentConnection | undefined; source: 
           </button>
         </span>
       </div>
+      <div className="si-adv">
+        <button type="button" className="btn ghost" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+          {saved && !advanced ? t('settings.agents.capyServerUsing', { web: saved.web }) : t('settings.agents.capyAdvanced')}
+        </button>
+      </div>
+      {advanced ? (
+        <div className="si-server" role="group" aria-label={t('settings.agents.capyServer')} onKeyDown={(e) => e.key === 'Enter' && save()}>
+          <div className="st-rt">
+            <b>{t('settings.agents.capyServer')}</b>
+            <span>{t('settings.agents.capyServerDesc')}</span>
+          </div>
+          <label>
+            <span>{t('settings.agents.capyServerWeb')}</span>
+            <input className={`st-in${problem ? ' bad' : ''}`} type="url" value={web} spellCheck={false} autoComplete="off" placeholder="https://capy.example.com" onChange={(e) => typed(setWeb)(e.target.value)} />
+          </label>
+          <label>
+            <span>{t('settings.agents.capyServerApi')}</span>
+            <input className={`st-in${problem ? ' bad' : ''}`} type="url" value={api} spellCheck={false} autoComplete="off" placeholder="https://api.capy.example.com/api/v1" onChange={(e) => typed(setApi)(e.target.value)} />
+          </label>
+          {problem ? <p className="st-err" role="alert">{problem}</p> : <p className="si-server-note">{t('settings.agents.capyServerKey')}</p>}
+        </div>
+      ) : null}
     </>
   );
 }
@@ -188,7 +241,7 @@ export function CapyKeyHelp(): ReactElement {
   return (
     <div className="capy-help">
       <span>{t('settings.agents.capyKeyOnce')}</span>
-      <button type="button" className="btn" onClick={() => openExternal(CAPY_API_SETTINGS)}>
+      <button type="button" className="btn" onClick={() => openExternal(capyApiSettings())}>
         {t('settings.agents.capyOpenApi')}
       </button>
     </div>

@@ -1,7 +1,7 @@
 // Capy Captains in Agents: your Captains (long-lived Capy agents that run a crew of threads), what each
 // needs from you, its recent conversation, and replying to it. The server holds the Capy API key
 // (convex/capy.ts); these are the shapes both apps read and the pure helpers behind them.
-import { CAPY_WEB } from './config';
+import { capyWeb } from './config';
 import { shipAsks, stripShip, type ShipRow } from './ship';
 import { askMarkers, stripAsk, type AskRow, type CardClose } from './ask';
 import { t } from './i18n';
@@ -409,7 +409,7 @@ export const CAPTAIN_STATUS: Record<CaptainStatus, string> = {
 };
 
 /** Where the Captain opens in Capy. */
-export const captainUrl = (id: string): string => `${CAPY_WEB}/thread/${id}`;
+export const captainUrl = (id: string): string => `${capyWeb()}/thread/${id}`;
 
 /**
  * A message you sent that the Captain's transcript doesn't show yet. Capy lists a steered message only once the

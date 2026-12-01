@@ -54,7 +54,7 @@ yoji Agent (⌘J) and AI task drafts run on the model you connect in Settings �
 | Google Calendar | Shows your calendars, and edits events you change in yoji | A Google OAuth client | [google.md](docs/google.md) |
 | Slack | Mentions and DMs in the Inbox, with threads, replies, reactions and files | Your own Slack app | [slack.md](docs/slack.md) |
 | Asana | Tasks and comments in the Inbox, with replies | An Asana OAuth app | [asana.md](docs/asana.md) |
-| Capy | Captains in Agents, cards, and In flight | A Capy API key | [agents.md](docs/agents.md) |
+| Capy | Captains in Agents, cards, and In flight | A Capy API key. A non-production Capy can be set under Advanced; empty, yoji uses capy.ai | [agents.md](docs/agents.md#a-non-production-capy-server) |
 | MCP servers | Tools that yoji Agent can call | A streamable HTTP URL, in Settings → MCP servers | [self-hosting.md](docs/self-hosting.md#mcp-servers-for-yoji-agent) |
 | Model providers (Anthropic, OpenAI, OpenAI-compatible) | yoji Agent and AI task drafts | An API key, in Settings → Models | [agents.md](docs/agents.md#model-providers) |
 

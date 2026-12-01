@@ -3,6 +3,7 @@
 // capabilities what the chat may offer, so no screen knows which backend it talks to.
 
 import type { ModelChoice } from './capyModels';
+import type { CapyServer } from './capyServer';
 
 export type AgentKind = 'capy' | 'mcp';
 
@@ -34,6 +35,8 @@ export interface AgentConnection {
   capabilities: AgentCapabilities;
   /** Why the connection isn't working, in words the apps show. */
   error?: string;
+  /** Capy only: the Capy server set in Settings → Agents → Capy → Advanced; absent for Capy's own (src/shared/capyServer.ts). */
+  server?: CapyServer;
 }
 
 /** Whether any connected agent tracks work items, which is all In flight shows; true until the list arrives, so it doesn't flicker away. */

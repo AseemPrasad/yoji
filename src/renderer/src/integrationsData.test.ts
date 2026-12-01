@@ -267,3 +267,16 @@ describe('titleRepeatsBody', () => {
     expect(titleRepeatsBody({ title: 'Mention', body: '' })).toBe(false);
   });
 });
+
+describe('connectCapy', () => {
+  it('sends just the key with no Capy server, as before the setting existed, and the server with one', async () => {
+    const source = connectIntegrations('https://example.convex.cloud');
+    calls.length = 0;
+    await source.connectCapy('capy-saved');
+    await source.connectCapy('capy-staging', { web: 'https://capy.example.com', api: 'https://api.capy.example.com/api/v1' });
+    expect(calls).toEqual([
+      { kind: 'action', name: 'agents:connectCapy', args: { apiKey: 'capy-saved' } },
+      { kind: 'action', name: 'agents:connectCapy', args: { apiKey: 'capy-staging', server: { web: 'https://capy.example.com', api: 'https://api.capy.example.com/api/v1' } } },
+    ]);
+  });
+});

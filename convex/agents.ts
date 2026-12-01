@@ -14,7 +14,9 @@ import { CAPY_CONNECTION, issueTruths, itemIssue, mirrorCanvasChats, mirrorCanva
 import { sortCaptains, type Captain } from '../src/shared/captains';
 import type { FlightIssue, FlightThread } from '../src/shared/inFlight';
 import { convexOverlay } from './overlay';
-import { capyAdapter, capyRequest, capyRowData, capyRowOf, type CapyRow } from './adapters/capy';
+import { capyAdapter, capyApiOf, capyKeyToSeal, capyRequest, capyRowData, capyRowOf, type CapyRow } from './adapters/capy';
+import { CAPY_SERVER_PROBLEMS, capyHost, capyServerOf } from '../src/shared/capyServer';
+import { urlRefusal } from './net';
 import { mcpAdapter } from './adapters/mcp';
 import type { AgentConnection } from '../src/shared/agentAdapter';
 import { CANVAS } from '../src/shared/canvasAgent';
@@ -116,7 +118,7 @@ export const connections = userQuery({
   args: {},
   handler: async (ctx): Promise<AgentConnection[]> => {
     const row = await capyRowOf(ctx), caps = capyAdapter.capabilities({});
-    const capy: AgentConnection[] = row?.secret ? [{ id: row._id, kind: 'capy', label: row.label, status: row.status, capabilities: caps }] : [];
+    const capy: AgentConnection[] = row?.secret ? [{ id: row._id, kind: 'capy', label: row.label, status: row.status, capabilities: caps, ...(row.server ? { server: row.server } : {}) }] : [];
     const mcp = (await ctx.db.query('connections').withIndex('by_provider', (q) => q.eq('provider', CANVAS)).collect()).flatMap((c): AgentConnection[] =>
       c.agent ? [{ id: c._id, kind: 'mcp', label: c.agent.label, status: c.status, capabilities: mcpAdapter.capabilities(c.agent) }] : []);
     return [...capy, ...mcp];
@@ -135,28 +137,48 @@ export const capyLoad = internalQuery({
   handler: async (ctx): Promise<Loaded<CapyRow>> => ({ owner: await isOwner(ctx), data: await capyRowData(ctx) }),
 });
 
-/** Writes Capy's row: a sealed key, or none to disconnect. With onlyNew, a row that's already there stays as it is. */
+/**
+ * Writes Capy's row: a sealed key, or none to disconnect, with the Capy server it was sealed for (none for Capy's own,
+ * which leaves the row as it always was). With onlyNew, a row that's already there stays as it is.
+ */
 export const saveCapy = internalMutation({
-  args: { secret: v.optional(v.string()), onlyNew: v.optional(v.boolean()) },
-  handler: async (ctx, { secret, onlyNew }): Promise<boolean> => {
+  args: { secret: v.optional(v.string()), server: v.optional(v.object({ web: v.string(), api: v.string() })), onlyNew: v.optional(v.boolean()) },
+  handler: async (ctx, { secret, server, onlyNew }): Promise<boolean> => {
     const row = await capyRowOf(ctx), now = Date.now();
     if (row && onlyNew) return false;
-    if (row) await ctx.db.patch(row._id, { secret, status: 'active', error: undefined, updatedAt: now });
-    else await ctx.db.insert('agentConnections', { kind: 'capy', label: 'Capy', secret, status: 'active', createdAt: now, updatedAt: now });
+    if (row) await ctx.db.patch(row._id, { secret, server, status: 'active', error: undefined, updatedAt: now });
+    else await ctx.db.insert('agentConnections', { kind: 'capy', label: 'Capy', secret, ...(server ? { server } : {}), status: 'active', createdAt: now, updatedAt: now });
     if (secret) await ensurePolling(ctx);
     return true;
   },
 });
 
-/** Connects Capy with an API key from Capy's settings: checked against Capy first, then stored sealed. */
+/**
+ * Connects Capy with an API key from Capy's settings: checked against Capy first, then stored sealed. `server` is the
+ * optional Capy server from Settings → Agents → Capy → Advanced (src/shared/capyServer.ts); left out, or empty, the key
+ * goes to Capy's own as it always has. Set, the key is checked on that server and sealed together with its API address
+ * (adapters/capy.ts capyKeyToSeal), so it's only ever sent there. A refusal names the server that refused, because a key
+ * made on one Capy is turned down by any other.
+ */
 export const connectCapy = userAction({
-  args: { apiKey: v.string() },
-  handler: async (ctx, { apiKey }): Promise<null> => {
+  args: { apiKey: v.string(), server: v.optional(v.object({ web: v.string(), api: v.string() })) },
+  handler: async (ctx, { apiKey, server: typed }): Promise<null> => {
     const key = apiKey.trim();
     if (!/^\S{8,512}$/.test(key)) throw new ConvexError('That doesn’t look like a Capy API key');
-    const secret = await sealInput(key, { table: 'agentConnections', field: 'secret', id: '' });
-    await capyRequest({ id: 'capy', kind: 'capy', label: 'Capy', config: {}, secret: key }, '/captains');
-    await ctx.runMutation(internal.agents.saveCapy, { secret });
+    const checked = typed ? capyServerOf(typed.web, typed.api) : { server: null };
+    if ('problem' in checked) throw new ConvexError(CAPY_SERVER_PROBLEMS[checked.problem]);
+    const server = checked.server ?? undefined;
+    for (const url of server ? [server.web, server.api] : []) {
+      const why = urlRefusal(url);
+      if (why) throw new ConvexError(why);
+    }
+    const at = { table: 'agentConnections', field: 'secret', id: '' } as const;
+    const sealed = await sealInput(key, at), secret = server ? await sealInput(capyKeyToSeal(key, server), at) : sealed;
+    const conn = { id: 'capy', kind: 'capy' as const, label: 'Capy', config: server ? { server } : {}, secret: key };
+    await capyRequest(conn, '/captains').catch((e: unknown) => {
+      throw e instanceof ConvexError && String(e.data).startsWith('Capy turned the API key down') ? new ConvexError(`Capy turned the API key down at ${capyHost(capyApiOf(conn))}. A key works only on the Capy server it was made on.`) : e;
+    });
+    await ctx.runMutation(internal.agents.saveCapy, { secret, ...(server ? { server } : {}) });
     const row = await ctx.runQuery(internal.agents.capyRow, {});
     if (row) await bindRow(ctx, 'agentConnections', row._id);
     return null;
@@ -168,7 +190,7 @@ export const disconnectCapy = userMutation({
   args: {},
   handler: async (ctx): Promise<null> => {
     const row = await capyRowOf(ctx);
-    if (row) await ctx.db.patch(row._id, { secret: undefined, updatedAt: Date.now() });
+    if (row) await ctx.db.patch(row._id, { secret: undefined, server: undefined, updatedAt: Date.now() });
     return null;
   },
 });

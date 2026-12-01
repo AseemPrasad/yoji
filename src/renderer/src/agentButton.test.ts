@@ -43,7 +43,7 @@ beforeAll(() => {
 
 const { getUI, setUI } = await import('./store');
 const { getAgentChat, setAgentChat } = await import('../../shared/agentClient');
-const { AgentButton, RECENT_CHATS, X_SLOT, chipChats, fitChips, recentChats } = await import('./AgentButton');
+const { AgentButton, HOLD_REST, RECENT_CHATS, X_SLOT, chipChats, fitChips, recentChats } = await import('./AgentButton');
 const { clearedChips, reloadAgentChips, trackAgentChips } = await import('./agentChips');
 const { Sidebar } = await import('./Sidebar');
 const { CaptainPane } = await import('./Captains');
@@ -280,6 +280,31 @@ describe('clearing chips', () => {
     expect(held()).toEqual(['Agent']);
     const css = readFileSync(resolve(import.meta.dirname, 'AgentPanel.css'), 'utf8');
     expect(css).toContain('.ya-held{flex:none;height:28px}');
+  });
+
+  it('closes the gap once the pointer rests on the row after a clear, so a still pointer never leaves a hole beside Agent', () => {
+    vi.useFakeTimers();
+    try {
+      data.chats = three();
+      render(createElement(AgentButton));
+      const row = document.querySelector('.ya-under')!;
+      const held = () => [...row.children].map((el) => (el.classList.contains('ya-held') ? 'gap' : el.querySelector('.t')?.textContent ?? 'Agent'));
+      act(() => (chips()[2]!.querySelector('.x') as HTMLElement).click());
+      expect(held()).toEqual(['Alpha', 'Bravo', 'gap', 'Agent']);
+      act(() => void vi.advanceTimersByTime(HOLD_REST - 100));
+      expect(held()).toEqual(['Alpha', 'Bravo', 'gap', 'Agent']);
+      act(() => void row.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })));
+      act(() => void vi.advanceTimersByTime(HOLD_REST - 100));
+      expect(held()).toEqual(['Alpha', 'Bravo', 'gap', 'Agent']);
+      act(() => void chips()[1]!.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 1 })));
+      act(() => void vi.advanceTimersByTime(HOLD_REST - 100));
+      expect(held()).toEqual(['Alpha', 'gap', 'gap', 'Agent']);
+      act(() => void vi.advanceTimersByTime(100));
+      expect(held()).toEqual(['Alpha', 'Agent']);
+      expect(HOLD_REST).toBeLessThanOrEqual(1000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('clears one on a middle-click or ⌫, and a plain click still opens it', () => {
